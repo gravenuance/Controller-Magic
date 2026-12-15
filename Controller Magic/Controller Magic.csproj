@@ -51,7 +51,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Vortice.XInput" Version="3.8.3" />
+    <PackageReference Include="Vortice.XInput" Version="3.9.0" />
     <!-- ExcludeAssets=contentFiles: this package's only content file is a Mono-style dllmap
          app.config for resolving "SDL2" to libSDL2.so/.dylib on non-Windows - dead weight for a
          Windows-only (net11.0-windows) app, where the OS's own native-library loader already
