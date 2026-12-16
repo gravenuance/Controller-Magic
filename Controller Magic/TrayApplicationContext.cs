@@ -6,14 +6,22 @@ namespace ControllerMagic
 {
     internal sealed class TrayApplicationContext : ApplicationContext
     {
-        // Segoe MDL2 Assets glyphs - gear, refresh arrows, plain X - rendered to small bitmaps
+        // Segoe MDL2 Assets glyphs - gear, refresh arrows, plain X, pause, play - rendered to small bitmaps
         // for the space to the left of each context-menu item. ToolStripItem doesn't dispose its
         // own Image, so these are tracked and disposed alongside the tray icon below.
         private const char GearGlyph = '';
         private const char RefreshGlyph = '';
         private const char CancelGlyph = '';
+        private const char PauseGlyph = '';
+        private const char PlayGlyph = '';
+
+        private const string TrayText = "Controller Magic";
+        private const string PausedTrayText = "Controller Magic (paused)";
 
         private readonly NotifyIcon _trayIcon;
+        private readonly ToolStripMenuItem _pauseItem;
+        private readonly Bitmap _pauseIcon;
+        private readonly Bitmap _resumeIcon;
         private readonly ControllerPoller _controllerPoller;
         private readonly KeyboardOverlayForm _overlay;
         private readonly SoundToast _soundToast = new();
@@ -28,21 +36,25 @@ namespace ControllerMagic
             _trayIcon = new NotifyIcon
             {
                 Icon = Theme.AppIcon,
-                Text = "Controller Magic",
+                Text = TrayText,
                 Visible = true
             };
 
             _settingsIcon = CreateMenuIcon(GearGlyph);
             _restartIcon = CreateMenuIcon(RefreshGlyph);
             _exitIcon = CreateMenuIcon(CancelGlyph);
+            _pauseIcon = CreateMenuIcon(PauseGlyph);
+            _resumeIcon = CreateMenuIcon(PlayGlyph);
 
             var menu = new ContextMenuStrip();
 
             var settingsItem = new ToolStripMenuItem("Settings...", _settingsIcon, OnSettingsClick);
+            _pauseItem = new ToolStripMenuItem("Pause", _pauseIcon, OnPauseClick);
             var restartItem = new ToolStripMenuItem("Restart", _restartIcon, OnRestartClick);
             var exitItem = new ToolStripMenuItem("Exit", _exitIcon, OnExitClick);
 
             menu.Items.Add(settingsItem);
+            menu.Items.Add(_pauseItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(restartItem);
             menu.Items.Add(exitItem);
@@ -188,6 +200,18 @@ namespace ControllerMagic
 
         private void OnSettingsClick(object? sender, EventArgs e) => _settings.ShowOrActivate();
 
+        // Not saved: a restart always comes back running.
+        private void OnPauseClick(object? sender, EventArgs e)
+        {
+            bool paused = !_controllerPoller.Paused;
+            _controllerPoller.Paused = paused;
+            AppLog.Default.Info(paused ? "Paused from the tray" : "Resumed from the tray");
+
+            _pauseItem.Text = paused ? "Resume" : "Pause";
+            _pauseItem.Image = paused ? _resumeIcon : _pauseIcon;
+            _trayIcon.Text = paused ? PausedTrayText : TrayText;
+        }
+
         // Diagnostic pair for the same handle-exhaustion investigation as
         // GamepadPassthroughController.ApplyTransition: repeated show/hide cycles show whether
         // the kept-alive settings window leaks.
@@ -262,6 +286,8 @@ namespace ControllerMagic
                 _settingsIcon.Dispose();
                 _restartIcon.Dispose();
                 _exitIcon.Dispose();
+                _pauseIcon.Dispose();
+                _resumeIcon.Dispose();
                 _resourceMonitor.Dispose();
             }
             base.Dispose(disposing);

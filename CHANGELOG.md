@@ -9,6 +9,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 ## [Unreleased]
 
 ### Added
+- A Pause item in the tray menu stops everything Controller Magic does until you pick Resume:
+  the controller no longer moves the mouse, types or presses media keys, HidHide hands the real
+  pad back, and idle power-off waits. The tray tooltip says "(paused)" meanwhile.
 - The `CONTROLLERMAGIC_CACHE_DIR` environment variable moves the log and the downloaded
   drivers to another folder. Without it they stay in `%LocalAppData%\ControllerMagic`.
 

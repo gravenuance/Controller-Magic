@@ -30,16 +30,16 @@ internal static class ControllerLights
     private static readonly Color LowBatteryColor = Color.FromArgb(LightbarPeak, 0x00, 0x00);
 
     // Keyboard mode keeps its green on low battery, so the mode is never in doubt while typing.
-    public static ControllerMode ComputeMode(bool blockedFullscreen, bool keyboardMode, BatteryLevel battery)
+    public static ControllerMode ComputeMode(bool suspended, bool keyboardMode, BatteryLevel battery)
     {
-        if (blockedFullscreen)
+        if (suspended)
             return ControllerMode.Suspended;
         if (keyboardMode)
             return ControllerMode.Keyboard;
         return battery is BatteryLevel.Low or BatteryLevel.Empty ? ControllerMode.LowBattery : ControllerMode.Mouse;
     }
 
-    // Null while a fullscreen game has the pad: its own colour shows instead.
+    // Null while paused or a fullscreen game has the pad: this app leaves the lightbar alone.
     public static Color? LightbarFor(ControllerMode mode) => mode switch
     {
         ControllerMode.Mouse => MouseColor,

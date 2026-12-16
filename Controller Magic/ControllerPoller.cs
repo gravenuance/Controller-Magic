@@ -297,6 +297,15 @@ namespace ControllerMagic
 
         private readonly TouchpadGate _touchpadGate = new(TimeProvider.System, TouchpadGate.DefaultQuietTime);
 
+        // Set by the tray's Pause item; the poll thread stands down on its next tick.
+        private volatile bool _paused;
+
+        public bool Paused
+        {
+            get => _paused;
+            set => _paused = value;
+        }
+
         public bool KeyboardMode => _keyboardMode;
         public int KeyboardLayer => _keyboardLayer;
         public int CurrentSector => _currentSector;
@@ -608,6 +617,8 @@ namespace ControllerMagic
         private const int FullscreenPollIntervalMs = 100;
         // With no controller there's nothing to be smooth for; a new one is still read within this.
         private const int NoPadPollIntervalMs = 250;
+        // Only how soon Resume takes effect.
+        private const int PausedPollIntervalMs = 250;
         // A pad nobody touches is read at about 60 Hz: a press must outlast one such tick plus one fast
         // one to pass the debounce, so a slower rest would miss quick taps.
         private const int RestingPollIntervalMs = 16;
@@ -622,13 +633,21 @@ namespace ControllerMagic
         // Returns how long to wait before the next tick.
         private int RunTick(Sdl2PadReader sdlPadReader)
         {
-            bool blockedFullscreen = (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
-            _passthrough.SetFullscreenSuspended(blockedFullscreen);
-            var mode = ControllerLights.ComputeMode(blockedFullscreen, _keyboardMode, sdlPadReader.Battery);
+            bool paused = _paused;
+            bool blockedFullscreen = !paused && (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
+            bool suspended = paused || blockedFullscreen;
+            _passthrough.SetFullscreenSuspended(suspended);
+            var mode = ControllerLights.ComputeMode(suspended, _keyboardMode, sdlPadReader.Battery);
             if (ControllerLights.LightbarFor(mode) is { } lightbar)
                 sdlPadReader.SetLightbar(lightbar);
             else
                 sdlPadReader.ReleaseLightbar();
+
+            if (paused)
+            {
+                StandDownForPause();
+                return PausedPollIntervalMs;
+            }
 
             if (blockedFullscreen)
             {
@@ -764,6 +783,24 @@ namespace ControllerMagic
 
             _passthrough.SetFullscreenSuspended(true);
             _passthrough.Tick(default, gotPad: false, _connection.Identity, _connection.Serial);
+        }
+
+        // The tray's Pause: the pad behaves as if this app weren't running until it is resumed.
+        internal void StandDownForPause()
+        {
+            if (_keyboardMode)
+            {
+                _keyboardMode = false;
+                KeyboardModeChanged?.Invoke(false);
+            }
+
+            _idlePowerOff.Reset();
+            // Resuming must re-check for a fullscreen game before driving a pad found again.
+            _padPresent = false;
+            IsControllerConnected = false;
+            ControllerStatusText = "Paused";
+            _lastStatusSource = null;
+            StandDownForFullscreen();
         }
 
         internal void HandlePadLost() => PauseInput();
@@ -1008,7 +1045,7 @@ namespace ControllerMagic
         private bool WasPressed(PadButtons current, PadButtons flag) =>
             (current & flag) != 0 && (_prevButtons & flag) == 0;
 
-        private void ProcessButtons(PadState pad)
+        internal void ProcessButtons(PadState pad)
         {
             var buttons = pad.Buttons;
 

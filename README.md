@@ -54,7 +54,10 @@ remote outside of fullscreen games — a background tray app, not a window you k
   EasyAntiCheat) while it's active. A controller that was already connected when hiding started
   (Steam grabs it at login) stays visible until it reconnects - a warning icon beside "Use
   HidHide" in Settings shows when you need to turn it off and on once.
-- **Right-click (or double-click) the tray icon** for Settings, Restart, and Exit.
+- **Right-click (or double-click) the tray icon** for Settings, Pause, Restart, and Exit.
+  Pause stops everything Controller Magic does (mouse, keyboard, media buttons, HidHide, idle
+  power-off) and leaves the controller as if the app weren't running, until you pick Resume.
+  Restarting the app always starts it unpaused.
 
 Deadzones, sensitivity, the acceleration curve, ramp-up time, touchpad speed, the idle turn-off time, and both
 app/service lists are all adjustable from Settings.
