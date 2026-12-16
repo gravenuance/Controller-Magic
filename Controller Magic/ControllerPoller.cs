@@ -298,13 +298,7 @@ namespace ControllerMagic
         private readonly TouchpadGate _touchpadGate = new(TimeProvider.System, TouchpadGate.DefaultQuietTime);
 
         // Set by the tray's Pause item; the poll thread stands down on its next tick.
-        private volatile bool _paused;
-
-        public bool Paused
-        {
-            get => _paused;
-            set => _paused = value;
-        }
+        public volatile bool Paused;
 
         public bool KeyboardMode => _keyboardMode;
         public int KeyboardLayer => _keyboardLayer;
@@ -633,7 +627,7 @@ namespace ControllerMagic
         // Returns how long to wait before the next tick.
         private int RunTick(Sdl2PadReader sdlPadReader)
         {
-            bool paused = _paused;
+            bool paused = Paused;
             bool blockedFullscreen = !paused && (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
             bool suspended = paused || blockedFullscreen;
             _passthrough.SetFullscreenSuspended(suspended);
