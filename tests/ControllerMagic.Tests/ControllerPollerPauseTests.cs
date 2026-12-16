@@ -5,6 +5,35 @@ namespace ControllerMagic.Tests;
 public class ControllerPollerPauseTests
 {
     [Fact]
+    public void StandDownIfPaused_WhenPaused_StandsDownAndWaitsTheSlowInterval()
+    {
+        var harness = new PassthroughHarness();
+        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        harness.TickWithPad();
+        poller.Paused = true;
+
+        int? sleepMs = poller.StandDownIfPaused();
+
+        Assert.Equal(250, sleepMs);
+        Assert.False(harness.HidHide.Cloaked);
+        Assert.Equal("Paused", poller.ControllerStatusText);
+    }
+
+    [Fact]
+    public void StandDownIfPaused_WhenRunning_LeavesEverythingAlone()
+    {
+        var harness = new PassthroughHarness();
+        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        harness.TickWithPad();
+
+        int? sleepMs = poller.StandDownIfPaused();
+
+        Assert.Null(sleepMs);
+        Assert.True(harness.HidHide.Cloaked);
+        Assert.Equal("No controller detected", poller.ControllerStatusText);
+    }
+
+    [Fact]
     public void StandDownForPause_WhilePassthroughActive_UncloaksTheRealPadAndRemovesTheVirtualOne()
     {
         var harness = new PassthroughHarness();

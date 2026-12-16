@@ -627,21 +627,19 @@ namespace ControllerMagic
         // Returns how long to wait before the next tick.
         private int RunTick(Sdl2PadReader sdlPadReader)
         {
-            bool paused = Paused;
-            bool blockedFullscreen = !paused && (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
-            bool suspended = paused || blockedFullscreen;
-            _passthrough.SetFullscreenSuspended(suspended);
-            var mode = ControllerLights.ComputeMode(suspended, _keyboardMode, sdlPadReader.Battery);
+            if (StandDownIfPaused() is { } pausedSleepMs)
+            {
+                sdlPadReader.ReleaseLightbar();
+                return pausedSleepMs;
+            }
+
+            bool blockedFullscreen = (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
+            _passthrough.SetFullscreenSuspended(blockedFullscreen);
+            var mode = ControllerLights.ComputeMode(blockedFullscreen, _keyboardMode, sdlPadReader.Battery);
             if (ControllerLights.LightbarFor(mode) is { } lightbar)
                 sdlPadReader.SetLightbar(lightbar);
             else
                 sdlPadReader.ReleaseLightbar();
-
-            if (paused)
-            {
-                StandDownForPause();
-                return PausedPollIntervalMs;
-            }
 
             if (blockedFullscreen)
             {
@@ -777,6 +775,16 @@ namespace ControllerMagic
 
             _passthrough.SetFullscreenSuspended(true);
             _passthrough.Tick(default, gotPad: false, _connection.Identity, _connection.Serial);
+        }
+
+        // Null while running; when paused, the wait before the next tick, with everything stood down.
+        internal int? StandDownIfPaused()
+        {
+            if (!Paused)
+                return null;
+
+            StandDownForPause();
+            return PausedPollIntervalMs;
         }
 
         // The tray's Pause: the pad behaves as if this app weren't running until it is resumed.
