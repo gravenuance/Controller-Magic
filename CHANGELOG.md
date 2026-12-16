@@ -8,6 +8,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-17
+
 ### Added
 - A Pause item in the tray menu stops everything Controller Magic does until you pick Resume:
   the controller no longer moves the mouse, types or presses media keys, HidHide hands the real
