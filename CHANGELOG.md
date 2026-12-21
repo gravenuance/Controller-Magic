@@ -12,10 +12,12 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - A second controller that sits untouched (for example a wired Xbox-style pad left plugged in)
   no longer takes over from the one in your hands. Controller Magic used to prefer any
   Xbox-style pad, so a PlayStation or Nintendo pad could work for a few seconds and then stop
-  responding. Now the pad you're using keeps control until you use the other one.
-- Controller Magic no longer briefly reads its own virtual Xbox pad as your controller while
-  the virtual pad is being plugged in or removed, for example when a fullscreen game starts or
-  closes.
+  responding. Now the pad you're using keeps control until you press a button on the other one.
+  A drifting stick doesn't count as using a pad.
+- Controller Magic no longer reads its own virtual Xbox pad as your controller. This could
+  happen briefly while the virtual pad was being plugged in or removed (for example when a
+  fullscreen game starts or closes), or for longer when the ViGEm driver reported the wrong slot
+  for it.
 - The log now records each time the input switches to a different controller, so a handed-over
   log shows which pad took over.
 

@@ -659,9 +659,7 @@ namespace ControllerMagic
             var thresholds = new IdleThresholds(StickDeadZone, ScrollDeadZone);
             bool gotXInput = _xinput.TryReadAny(out var xinputPad, virtualPadSlots);
             bool gotSdl = sdlPadReader.TryGetLatest(out var sdlPad);
-            PadSource source = _sourceSelector.Choose(
-                gotXInput, gotXInput && IdlePowerOff.IsActive(xinputPad, thresholds),
-                gotSdl, gotSdl && IdlePowerOff.IsActive(sdlPad, thresholds));
+            PadSource source = _sourceSelector.Choose(gotXInput ? xinputPad : null, gotSdl ? sdlPad : null);
             var pad = source == PadSource.XInput ? xinputPad : sdlPad;
             bool gotPad = source != PadSource.None;
 
@@ -854,7 +852,7 @@ namespace ControllerMagic
         private int _lastStatusSlot = -1;
 
         private readonly PadConnectionTracker _connection = new();
-        private readonly PadSourceSelector _sourceSelector = new();
+        private readonly PadSourceSelector _sourceSelector = new(TimeProvider.System);
 
         // One line per input-source change, so a log shows which pad (or which XInput slot,
         // against the virtual pad's excluded slots) took over when input stops.

@@ -186,14 +186,10 @@ internal sealed class Sdl2PadReader : IDisposable
         return stopped;
     }
 
-    // Public so the poll loop can run this every tick regardless of which source ends up
-    // supplying the frame - see the call site in ControllerPoller.Loop. Draining the event queue
-    // alone isn't enough: TryOpenFirstAvailable() also needs to run when a controller arrives while
-    // none is open, or a second, non-XInput controller plugged in while an XInput one is already
-    // connected and successfully reading would never get picked up - since TryGetLatest (the only
-    // other place that used to call it) is skipped by `gotXInput ||` short-circuiting past it for
-    // as long as XInput keeps winning. Restarting the app "fixed" it only because that reset
-    // _controller back to IntPtr.Zero and gave this a fresh chance to run.
+    // Public so the poll loop runs it on every full tick, before the reads. Draining the event
+    // queue alone isn't enough: TryOpenFirstAvailable() also
+    // has to run when a controller arrives while none is open, or a second, non-XInput controller
+    // plugged in beside an XInput one would never be opened.
     public void PumpEvents()
     {
         if (!_initialized)
