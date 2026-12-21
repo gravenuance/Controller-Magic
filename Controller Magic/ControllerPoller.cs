@@ -238,11 +238,8 @@ namespace ControllerMagic
         private Thread? _thread;
         private volatile bool _running;
 
-        // Additive to the read path below, not a replacement for it: still fed the same PadState
-        // ProcessSticks/ProcessButtons/ProcessKeyboardMode already consume, and only submits it to
-        // a virtual controller as well when AppSettings.Instance.UseHidHide is on and the drivers
-        // are ready. See GamepadPassthroughController's own comment for why the Guide button can
-        // never reach that virtual pad.
+        // Hides the real pad from everything but this app while AppSettings.Instance.UseHidHide is
+        // on and HidHide is installed, and hands it back to a fullscreen game.
         private readonly GamepadPassthroughController _passthrough;
 
         public ControllerPoller()
@@ -366,8 +363,8 @@ namespace ControllerMagic
             return false;
         }
 
-        // Loop()'s finally block already disconnects/uncloaks via _passthrough.Shutdown() by the
-        // time Stop() returns - this only releases the underlying ViGEmClient object itself.
+        // Loop()'s finally block already uncloaks via _passthrough.Shutdown() by the
+        // time Stop() returns - this makes sure that has happened.
         public void Dispose() => _passthrough.Dispose();
 
         // For Settings' "Use HidHide" toggle: whether it should currently be
@@ -655,9 +652,8 @@ namespace ControllerMagic
             sdlPadReader.PumpEvents();
             sdlPadReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
 
-            int virtualPadSlots = _passthrough.VirtualPadXInputSlots;
             var thresholds = new IdleThresholds(StickDeadZone, ScrollDeadZone);
-            bool gotXInput = _xinput.TryReadAny(out var xinputPad, virtualPadSlots);
+            bool gotXInput = _xinput.TryReadAny(out var xinputPad);
             bool gotSdl = sdlPadReader.TryGetLatest(out var sdlPad);
             PadSource source = _sourceSelector.Choose(gotXInput ? xinputPad : null, gotSdl ? sdlPad : null);
             var pad = source == PadSource.XInput ? xinputPad : sdlPad;
@@ -666,7 +662,7 @@ namespace ControllerMagic
             IsControllerConnected = gotPad;
             UpdateStatusText(source);
             if (_connection.Observe(source, _xinput.LastSlot, sdlPadReader.CurrentDeviceIdentity, sdlPadReader.ConnectionSerial))
-                LogSourceChange(source, virtualPadSlots);
+                LogSourceChange(source);
 
             ObserveIdle(source, pad, sdlPadReader.BluetoothAddress);
 
@@ -681,9 +677,6 @@ namespace ControllerMagic
 
             _padPresent = gotPad;
             bool padInUse = gotPad && IdlePowerOff.IsActive(pad, thresholds);
-
-            // A game reads the virtual pad with its own timing, so it gets the buttons unfiltered.
-            var forwarded = pad;
 
             // Input that resumes after a dropout must not replay held buttons as fresh presses.
             bool reportsStopped = source == PadSource.Sdl && sdlPadReader.ReportsStopped;
@@ -712,7 +705,7 @@ namespace ControllerMagic
             if ((gotPad || _taskbarFollower.IsArmed) && AppSettings.Instance.TaskbarAppsFollowCursor)
                 _taskbarFollower.Tick();
 
-            _passthrough.Tick(forwarded, gotPad, _connection.Identity, _connection.Serial);
+            _passthrough.Tick(_connection.Identity, _connection.Serial);
             return NextPollInterval(gotPad, padInUse);
         }
 
@@ -724,8 +717,8 @@ namespace ControllerMagic
                 return NoPadPollIntervalMs;
             }
 
-            // Keyboard mode and a virtual pad a game reads rest too: the first input after a rest
-            // waits at most one resting tick, then the rate is fast again.
+            // A resting pad polls slowly too: the first input after a rest waits at most one
+            // resting tick, then the rate is fast again.
             return _pollRate.Next(padInUse, Environment.TickCount64);
         }
 
@@ -778,7 +771,7 @@ namespace ControllerMagic
             PauseInput();
 
             _passthrough.SetFullscreenSuspended(true);
-            _passthrough.Tick(default, gotPad: false, _connection.Identity, _connection.Serial);
+            _passthrough.Tick(_connection.Identity, _connection.Serial);
         }
 
         // Null while running; when paused, the wait before the next tick, with everything stood down.
@@ -854,9 +847,9 @@ namespace ControllerMagic
         private readonly PadConnectionTracker _connection = new();
         private readonly PadSourceSelector _sourceSelector = new(TimeProvider.System);
 
-        // One line per input-source change, so a log shows which pad (or which XInput slot,
-        // against the virtual pad's excluded slots) took over when input stops.
-        private void LogSourceChange(PadSource source, int virtualPadSlots)
+        // One line per input-source change, so a log shows which pad (or which XInput slot) took
+        // over when input stops.
+        private void LogSourceChange(PadSource source)
         {
             string pad = source switch
             {
@@ -865,7 +858,7 @@ namespace ControllerMagic
                 PadSource.None => "no pad",
                 _ => throw new InvalidOperationException($"Unknown pad source {source}"),
             };
-            AppLog.Default.Info($"ControllerPoller: input source {pad}; virtual pad's excluded XInput slots: {XInputPadReader.FormatSlots(virtualPadSlots)}");
+            AppLog.Default.Info($"ControllerPoller: input source {pad}");
         }
 
         private void UpdateStatusText(PadSource source)

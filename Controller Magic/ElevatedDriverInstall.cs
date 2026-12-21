@@ -38,23 +38,18 @@ internal static class ElevatedDriverInstall
     private static int Install(DriverInstallRequest request)
     {
         bool wantHidHide = request.Drivers.HasFlag(DriverKinds.HidHide);
-        bool wantVigem = request.Drivers.HasFlag(DriverKinds.Vigem);
 
         if (!IsElevated() || !PrepareStagingDirectory(out string stagingDirectory))
         {
             return DriverInstallProtocol.EncodeExitCode(
-                wantHidHide ? InstallerStepResult.Failed : InstallerStepResult.NotRequested,
-                wantVigem ? InstallerStepResult.Failed : InstallerStepResult.NotRequested);
+                wantHidHide ? InstallerStepResult.Failed : InstallerStepResult.NotRequested);
         }
 
         var hidHide = wantHidHide
             ? InstallOne(request.SourceDirectory, stagingDirectory, DriverPackages.HidHideFileName)
             : InstallerStepResult.NotRequested;
-        var vigem = wantVigem
-            ? InstallOne(request.SourceDirectory, stagingDirectory, DriverPackages.VigemFileName)
-            : InstallerStepResult.NotRequested;
 
-        return DriverInstallProtocol.EncodeExitCode(hidHide, vigem);
+        return DriverInstallProtocol.EncodeExitCode(hidHide);
     }
 
     private static bool IsElevated()

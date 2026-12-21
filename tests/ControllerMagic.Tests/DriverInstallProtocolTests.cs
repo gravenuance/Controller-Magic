@@ -7,13 +7,10 @@ public class DriverInstallProtocolTests
 {
     private const string Source = @"C:\Users\Some One\AppData\Local\ControllerMagic\drivers";
 
-    [Theory]
-    [InlineData((int)DriverKinds.HidHide)]
-    [InlineData((int)DriverKinds.Vigem)]
-    [InlineData((int)(DriverKinds.HidHide | DriverKinds.Vigem))]
-    public void BuildArguments_RoundTripsThroughTryParse(int drivers)
+    [Fact]
+    public void BuildArguments_RoundTripsThroughTryParse()
     {
-        var request = new DriverInstallRequest((DriverKinds)drivers, Source);
+        var request = new DriverInstallRequest(DriverKinds.HidHide, Source);
 
         var args = DriverInstallProtocol.BuildArguments(request);
 
@@ -29,20 +26,22 @@ public class DriverInstallProtocolTests
     [Theory]
     [InlineData("--install-drivers", "all", "--source", Source)]
     [InlineData("--install-drivers", "HidHide", "--source", Source)]
-    [InlineData("--install-drivers", "both", "--src", Source)]
-    [InlineData("--install-drivers", "both", "--source", @"relative\drivers")]
-    [InlineData("--install-drivers", "both", "--source", @"C:\Users\x\..\..\Windows")]
-    [InlineData("--install-drivers", "both", "--source", @"C:\drivers\.")]
-    [InlineData("--install-drivers", "both", "--source", "")]
-    [InlineData("--startup", "both", "--source", Source)]
+    [InlineData("--install-drivers", "vigem", "--source", Source)]
+    [InlineData("--install-drivers", "both", "--source", Source)]
+    [InlineData("--install-drivers", "hidhide", "--src", Source)]
+    [InlineData("--install-drivers", "hidhide", "--source", @"relative\drivers")]
+    [InlineData("--install-drivers", "hidhide", "--source", @"C:\Users\x\..\..\Windows")]
+    [InlineData("--install-drivers", "hidhide", "--source", @"C:\drivers\.")]
+    [InlineData("--install-drivers", "hidhide", "--source", "")]
+    [InlineData("--startup", "hidhide", "--source", Source)]
     public void TryParse_RejectsAnythingButTheExactShape(string a0, string a1, string a2, string a3) =>
         Assert.False(DriverInstallProtocol.TryParse([a0, a1, a2, a3], out _));
 
     [Fact]
     public void TryParse_RejectsExtraOrMissingArguments()
     {
-        Assert.False(DriverInstallProtocol.TryParse(["--install-drivers", "both", "--source"], out _));
-        Assert.False(DriverInstallProtocol.TryParse(["--install-drivers", "both", "--source", Source, "--extra"], out _));
+        Assert.False(DriverInstallProtocol.TryParse(["--install-drivers", "hidhide", "--source"], out _));
+        Assert.False(DriverInstallProtocol.TryParse(["--install-drivers", "hidhide", "--source", Source, "--extra"], out _));
     }
 
     [Fact]
@@ -58,17 +57,14 @@ public class DriverInstallProtocolTests
     }
 
     [Fact]
-    public void ExitCode_RoundTripsEveryCombination()
+    public void ExitCode_RoundTripsEveryStepResult()
     {
         foreach (var hidHide in Enum.GetValues<InstallerStepResult>())
         {
-            foreach (var vigem in Enum.GetValues<InstallerStepResult>())
-            {
-                int code = DriverInstallProtocol.EncodeExitCode(hidHide, vigem);
+            int code = DriverInstallProtocol.EncodeExitCode(hidHide);
 
-                Assert.True(DriverInstallProtocol.TryDecodeExitCode(code, out var decodedHidHide, out var decodedVigem));
-                Assert.Equal((hidHide, vigem), (decodedHidHide, decodedVigem));
-            }
+            Assert.True(DriverInstallProtocol.TryDecodeExitCode(code, out var decoded));
+            Assert.Equal(hidHide, decoded);
         }
     }
 
@@ -79,6 +75,7 @@ public class DriverInstallProtocolTests
     [InlineData(-1)]
     [InlineData(0x4D43_0009)] // Marker with an undefined step value.
     [InlineData(0x4D43_0111)] // Marker with stray high bits.
+    [InlineData(0x4D43_0011)] // Marker with a second step result in the next nibble.
     public void TryDecodeExitCode_RejectsCodesOutsideTheProtocol(int exitCode) =>
-        Assert.False(DriverInstallProtocol.TryDecodeExitCode(exitCode, out _, out _));
+        Assert.False(DriverInstallProtocol.TryDecodeExitCode(exitCode, out _));
 }

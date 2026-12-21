@@ -5,7 +5,6 @@ internal enum DriverKinds
 {
     None = 0,
     HidHide = 1,
-    Vigem = 2,
 }
 
 internal enum InstallerStepResult
@@ -29,7 +28,7 @@ internal static class DriverInstallProtocol
 
     // Any exit code outside this marker (a crash, a killed process) is never mistaken for a result.
     private const int ExitCodeMarker = 0x4D43_0000;
-    private const int ExitCodeMarkerMask = unchecked((int)0xFFFF_FF00);
+    private const int ExitCodeMarkerMask = unchecked((int)0xFFFF_FFF0);
     private const int StepMask = 0xF;
 
     // Well above any real %LocalAppData% path, well below anything that could be abusive.
@@ -38,8 +37,6 @@ internal static class DriverInstallProtocol
     private static readonly (DriverKinds Drivers, string Token)[] DriverTokens =
     [
         (DriverKinds.HidHide, "hidhide"),
-        (DriverKinds.Vigem, "vigem"),
-        (DriverKinds.HidHide | DriverKinds.Vigem, "both"),
     ];
 
     public static bool IsInstallCommand(IReadOnlyList<string> args) =>
@@ -90,15 +87,11 @@ internal static class DriverInstallProtocol
         }
     }
 
-    public static int EncodeExitCode(InstallerStepResult hidHide, InstallerStepResult vigem) =>
-        ExitCodeMarker | (int)hidHide | ((int)vigem << 4);
+    public static int EncodeExitCode(InstallerStepResult hidHide) => ExitCodeMarker | (int)hidHide;
 
-    public static bool TryDecodeExitCode(int exitCode, out InstallerStepResult hidHide, out InstallerStepResult vigem)
+    public static bool TryDecodeExitCode(int exitCode, out InstallerStepResult hidHide)
     {
         hidHide = (InstallerStepResult)(exitCode & StepMask);
-        vigem = (InstallerStepResult)((exitCode >> 4) & StepMask);
-        return (exitCode & ExitCodeMarkerMask) == ExitCodeMarker &&
-               Enum.IsDefined(hidHide) &&
-               Enum.IsDefined(vigem);
+        return (exitCode & ExitCodeMarkerMask) == ExitCodeMarker && Enum.IsDefined(hidHide);
     }
 }

@@ -80,27 +80,4 @@ public class XInputPadReaderTests
 
         Assert.False(_reader.TryReadAny(out _));
     }
-
-    [Fact]
-    public void ExcludedSlot_IsNeverRead()
-    {
-        _connected[0] = true;
-        _connected[3] = true;
-
-        Assert.True(_reader.TryReadAny(out var pad, excludedSlots: 1 << 0));
-
-        Assert.Equal(0, _reads[0]);
-        Assert.Equal(4, pad.LeftThumbX);
-        Assert.Equal(3, _reader.LastSlot);
-    }
-
-    [Fact]
-    public void SlotNoLongerExcluded_IsReadStraightAway()
-    {
-        _connected[0] = true;
-        _reader.TryReadAny(out _, excludedSlots: 1 << 0);
-
-        Assert.True(_reader.TryReadAny(out _, excludedSlots: 0));
-        Assert.Equal(0, _reader.LastSlot);
-    }
 }

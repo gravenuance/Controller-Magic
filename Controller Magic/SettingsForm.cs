@@ -730,7 +730,7 @@ namespace ControllerMagic
             check.MarkCompleted();
         }
 
-        private const string HidHideNeedsDriversText = "Needs drivers - connect to the internet to install.";
+        private const string HidHideNeedsDriversText = "Needs HidHide - connect to the internet to install.";
 
         private void AddHidHideToggle()
         {
@@ -847,7 +847,7 @@ namespace ControllerMagic
 
             var driverStatus = await DetectDriverStatus(ct).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
-            if (driverStatus.HidHideInstalled && driverStatus.VigemInstalled)
+            if (driverStatus.HidHideInstalled)
             {
                 SaveUseHidHide(true);
                 showStatus(string.Empty);
@@ -865,7 +865,7 @@ namespace ControllerMagic
             // approved in UAC, or the save below would never run. ct only guards the UI updates.
             var result = await InstallDrivers(driverStatus, progress, CancellationToken.None).ConfigureAwait(true);
 
-            // Saved even if the window has closed meanwhile: the drivers are in. After RebootRequired
+            // Saved even if the window has closed meanwhile: HidHide is in. After RebootRequired
             // GamepadPassthroughController still waits until the driver actually works.
             bool installed = result.Outcome is InstallOutcome.Success or InstallOutcome.RebootRequired;
             if (installed)

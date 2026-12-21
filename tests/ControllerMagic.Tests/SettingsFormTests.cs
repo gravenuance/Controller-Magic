@@ -69,7 +69,7 @@ public sealed class SettingsFormTests
         var installStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var installFinish = new TaskCompletionSource<InstallResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool refreshed = false;
-        form.DetectDriverStatus = _ => Task.FromResult(new DriverStatus(HidHideInstalled: false, VigemInstalled: false, NetworkAvailable: true));
+        form.DetectDriverStatus = _ => Task.FromResult(new DriverStatus(HidHideInstalled: false, NetworkAvailable: true));
         form.InstallDrivers = async (_, _, token) =>
         {
             installStarted.TrySetResult();

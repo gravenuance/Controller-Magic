@@ -42,21 +42,16 @@ internal sealed class XInputPadReader
     // that returned true. Exists so the UI can show which XInput slot the controller claimed.
     public int LastSlot => _lastSlot;
 
-    // excludedSlots is a bit per XInput user index that may hold this process's own ViGEm virtual
-    // pad. XInput's public API exposes no device identity at all - just a slot number - so
-    // without this, a virtual Xbox 360 controller this app creates for itself is
-    // indistinguishable from a real one, and slot-scanning can end up reading back its own
-    // (deliberately neutered) output as if it were fresh input instead of the real controller.
-    public bool TryReadAny(out PadState pad, int excludedSlots = 0)
+    public bool TryReadAny(out PadState pad)
     {
         pad = default;
 
-        if (!HasSlot(excludedSlots, _lastSlot) && TryProbe(_lastSlot, out pad))
+        if (TryProbe(_lastSlot, out pad))
             return true;
 
         for (int i = 0; i < SlotCount; i++)
         {
-            if (i == _lastSlot || HasSlot(excludedSlots, i))
+            if (i == _lastSlot)
                 continue;
 
             if (TryProbe(i, out pad))
@@ -68,31 +63,6 @@ internal sealed class XInputPadReader
 
         return false;
     }
-
-    // Every slot, unthrottled: a one-off snapshot, not part of the per-tick read.
-    public static int ConnectedSlots()
-    {
-        int slots = 0;
-        for (int i = 0; i < SlotCount; i++)
-        {
-            if (XInput.GetState((uint)i, out _))
-                slots |= 1 << i;
-        }
-
-        return slots;
-    }
-
-    // A bit-per-slot mask for the log, e.g. "1, 2, 3" or "none".
-    public static string FormatSlots(int slots)
-    {
-        if (slots == 0)
-            return "none";
-
-        return string.Join(", ", Enumerable.Range(0, SlotCount).Where(slot => HasSlot(slots, slot)));
-    }
-
-    // Whether a bit-per-slot mask includes the slot.
-    public static bool HasSlot(int slots, int slot) => (slots & (1 << slot)) != 0;
 
     private bool TryProbe(int slot, out PadState pad)
     {

@@ -20,7 +20,6 @@ public class ControllerPollerStopTests
 
             Assert.False(joined);
             Assert.False(harness.HidHide.Cloaked);
-            Assert.False(harness.VirtualPad.IsConnected);
         }
         finally
         {

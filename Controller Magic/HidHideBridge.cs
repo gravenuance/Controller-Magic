@@ -98,21 +98,20 @@ internal sealed class HidHideBridge : IHidHide
         return string.IsNullOrEmpty(instanceId) ? [] : [instanceId];
     }
 
-    // XInput can't map a slot to a device, so every physical XInput pad is hidden; IsVirtual keeps
-    // ViGEmBus's own virtual pad visible.
+    // XInput can't map a slot to a device, so every XInput pad is hidden.
     private static List<string> FindPhysicalXInputInstanceIds()
     {
         var instanceIds = new List<string>();
-        AddPhysicalDevices(DeviceInterfaceIds.XUsbDevice, _ => true, instanceIds);
-        AddPhysicalDevices(DeviceInterfaceIds.HidDevice, id => id.Contains("IG_", StringComparison.OrdinalIgnoreCase), instanceIds);
+        AddDevices(DeviceInterfaceIds.XUsbDevice, _ => true, instanceIds);
+        AddDevices(DeviceInterfaceIds.HidDevice, id => id.Contains("IG_", StringComparison.OrdinalIgnoreCase), instanceIds);
         return instanceIds;
     }
 
-    private static void AddPhysicalDevices(Guid interfaceGuid, Func<string, bool> include, List<string> instanceIds)
+    private static void AddDevices(Guid interfaceGuid, Func<string, bool> include, List<string> instanceIds)
     {
         for (int i = 0; Devcon.FindByInterfaceGuid(interfaceGuid, out PnPDevice device, i); i++)
         {
-            if (include(device.InstanceId) && !device.IsVirtual())
+            if (include(device.InstanceId))
                 instanceIds.Add(device.InstanceId);
         }
     }

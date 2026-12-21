@@ -77,7 +77,7 @@ internal sealed class Sdl2PadReader : IDisposable
 
         // Root cause of a severe Windows USER-object leak (climbing to the ~10,000-per-process
         // ceiling within seconds, breaking the tray menu and every dialog), confirmed independent
-        // of this app's own HidHide/ViGEm feature - it happens purely from SDL_Init(GAMECONTROLLER)
+        // of this app's own HidHide feature - it happens purely from SDL_Init(GAMECONTROLLER)
         // running every launch with a controller connected. Traced to ppy's SDL2 fork's own
         // source: the RAWINPUT joystick driver (the default active backend here for an Xbox-type
         // pad) unconditionally calls RAWINPUT_InitWindowsGamingInput() to correlate with
@@ -322,8 +322,8 @@ internal sealed class Sdl2PadReader : IDisposable
         SDL.SDL_GameControllerHasSensor(controller, SDL.SDL_SensorType.SDL_SENSOR_ACCEL) == SDL.SDL_bool.SDL_TRUE
         && SDL.SDL_GameControllerSetSensorEnabled(controller, SDL.SDL_SensorType.SDL_SENSOR_ACCEL, SDL.SDL_bool.SDL_TRUE) == 0;
 
-    // XInputPadReader owns XInput pads. Opening one here also caught this app's own virtual pad, which
-    // then fed itself and kept the slot, so a returning Bluetooth DualSense was never opened.
+    // XInputPadReader owns XInput pads; opening one here too would read it twice and keep the
+    // slot from a returning Bluetooth DualSense.
     private static bool IsXInputBacked(int deviceIndex)
     {
         IntPtr pathPtr = SDL_JoystickPathForIndex(deviceIndex);
