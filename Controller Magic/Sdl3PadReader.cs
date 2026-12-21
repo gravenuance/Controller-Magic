@@ -54,9 +54,7 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     private bool _reportsStopped;
     private int _dropoutCount;
 
-    // The pad's A/B and X/Y buttons sit where Xbox's B/A and Y/X do: SDL3 reports positions, while
-    // this app (like SDL2's default) goes by the printed labels.
-    private bool _swapFaceButtons;
+    private FaceButtonMap _faceButtons = FaceButtonMap.Xbox;
 
     public Sdl3PadReader(TimeProvider clock)
     {
@@ -68,9 +66,9 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
 
         // SDL2's RAWINPUT driver leaked Windows USER objects (to the ~10,000-per-process ceiling,
         // breaking the tray menu and every dialog) by activating Windows.Gaming.Input for every
-        // connected pad. SDL3 no longer has that driver or any WinRT code, so only its remaining
-        // Windows backends can matter: GameInput is off, which leaves XInput (placeholder paths,
-        // skipped below) and HIDAPI for PlayStation and Nintendo pads.
+        // connected pad. This SDL3 has no Windows.Gaming.Input or Raw Input joystick code, so only
+        // its remaining Windows backends can matter: GameInput is off, which leaves XInput
+        // (placeholder paths, skipped below), DirectInput, and HIDAPI for PlayStation and Nintendo pads.
         SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT, "0");
 
         // Xbox pads stay on XInput, where XInputPadReader owns them, instead of SDL's HIDAPI Xbox
@@ -128,7 +126,7 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
             return false;
         }
 
-        var read = Read(_gamepad, _swapFaceButtons);
+        var read = Read(_gamepad, _faceButtons);
         bool stale = _watchdog.IsStale(_hasReportStamp ? _lastReportStamp : null, inputChanged: !HasSameInput(read, _lastRead));
         _lastRead = read;
         if (_watchdog.IgnoresStamps && _hasReportStamp)
@@ -301,7 +299,7 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
             BluetoothAddress = IdlePowerOff.ParseBluetoothAddress(SDL_GetGamepadSerial(handle));
             var type = SDL_GetGamepadType(handle);
             _isDualSense = type == SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5;
-            _swapFaceButtons = SDL_GetGamepadButtonLabel(handle, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH) == SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B;
+            _faceButtons = FaceButtonsFor(SDL_GetGamepadButtonLabel(handle, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH));
             _playerLights.Restart();
             _hasReportStamp = ReportStampIsFree(type) && TryEnableReportStamp(handle);
             AppLog.Default.Info($"Sdl3PadReader: opened {type} ({SDL_GetGamepadName(handle)}), range guard {DescribeRangeGuard(type, _hasReportStamp)}, idle power-off {(BluetoothAddress is null ? "unavailable (no address)" : "available")}");
@@ -359,7 +357,7 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
         BluetoothAddress = null;
         _appliedLightbar = null;
         _isDualSense = false;
-        _swapFaceButtons = false;
+        _faceButtons = FaceButtonMap.Xbox;
         _playerLightsFailureLogged = false;
         if (_dropoutCount > 0)
             AppLog.Default.Info($"Sdl3PadReader: {_dropoutCount} report dropout(s) during this connection");
@@ -372,11 +370,21 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
         _dropoutCount = 0;
     }
 
-    private static PadState Read(SDL_Gamepad* gamepad, bool swapFaceButtons)
+    // The app goes by printed labels (as SDL2 did by default); SDL3 reports positions.
+    internal readonly record struct FaceButtonMap(PadButtons South, PadButtons East, PadButtons West, PadButtons North)
     {
-        var (south, east, west, north) = swapFaceButtons
-            ? (PadButtons.B, PadButtons.A, PadButtons.Y, PadButtons.X)
-            : (PadButtons.A, PadButtons.B, PadButtons.X, PadButtons.Y);
+        public static readonly FaceButtonMap Xbox = new(PadButtons.A, PadButtons.B, PadButtons.X, PadButtons.Y);
+    }
+
+    // A Nintendo pad's A/B and X/Y sit where Xbox's B/A and Y/X do.
+    internal static FaceButtonMap FaceButtonsFor(SDL_GamepadButtonLabel southLabel) =>
+        southLabel == SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B
+            ? new(PadButtons.B, PadButtons.A, PadButtons.Y, PadButtons.X)
+            : FaceButtonMap.Xbox;
+
+    private static PadState Read(SDL_Gamepad* gamepad, FaceButtonMap faceButtons)
+    {
+        var (south, east, west, north) = faceButtons;
 
         PadButtons buttons = PadButtons.None;
         if (IsDown(gamepad, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH)) buttons |= south;
@@ -454,6 +462,6 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     {
         CloseController();
         if (_initialized)
-            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
+            SDL_Quit();
     }
 }

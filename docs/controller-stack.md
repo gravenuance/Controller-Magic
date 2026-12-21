@@ -27,7 +27,7 @@ Installing HidHide currently asks Nefarius's update server for the latest releas
 
 | Package | Version | Licence | What it does here | Decision |
 |---|---|---|---|---|
-| ppy.SDL2-CS (with SDL2) | 1.0.741-alpha | SDL: zlib; bindings: not stated in the package | Reads PlayStation and Nintendo pads, with touchpad, lightbar, player LEDs (a raw DualSense effects packet) and battery | **Replace** with ppy.SDL3-CS |
+| ppy.SDL2-CS (with SDL2) | 1.0.741-alpha | SDL: zlib; bindings: not stated in the package | Reads PlayStation and Nintendo pads, with touchpad, lightbar, player LEDs (a raw DualSense effects packet) and battery | **Replaced** with ppy.SDL3-CS 2026.1217.0 (SDL 3.5.0: zlib; bindings: MIT) |
 | Vortice.XInput | 3.8.3 | MIT | Reads Xbox pads through XInput | **Drop**: SDL3 reads Xbox pads, wired and wireless |
 | Nefarius.ViGEm.Client | 1.21.256 | MIT | Drives the virtual Xbox 360 pad | **Drop** (decision 1) |
 | Nefarius.Drivers.HidHide | 3.5.1 | MIT | Hides the real pad and downloads the HidHide installer (`HidHideSetupProvider`) | **Replace** with the app's own wrapper (decision 2) |
@@ -35,11 +35,11 @@ Installing HidHide currently asks Nefarius's update server for the latest releas
 | NJsonSchema.Annotations | 11.6.2 | MIT | Nothing directly: present only so `HidHideSetupProvider`'s response can be deserialized | **Drop** with the setup provider |
 | Newtonsoft.Json | 13.0.4 | MIT | Same as above | **Drop** with the setup provider |
 
-All licences except SDL2-CS's bindings come from the packages' own `.nuspec` files. `Nefarius.Vicius.Abstractions`, the eighth package, arrives through the HidHide package and goes with it.
+All licences except SDL2-CS's bindings come from the packages' own `.nuspec` files, as does the SDL3-CS bindings' MIT. `Nefarius.Vicius.Abstractions`, the eighth package, arrives through the HidHide package and goes with it.
 
 ### SDL2 to SDL3
 
-SDL3 (zlib, 3.4.22 stable since 1 Dec 2026) has HIDAPI drivers for PS4, PS5, Switch Pro, Joy-Con and Xbox pads, and covers XInput, Windows.Gaming.Input and Raw Input itself. ppy.SDL3-CS comes from the same maintainer as the SDL2 bindings the app uses now (osu!), so the reader ports function for function. The reader is ported (`Sdl3PadReader.cs`); the pinned ppy.SDL3-CS 2026.1217.0 bundles SDL 3.5.0, not 3.4.x. The hint `SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE`, set only to switch a Bluetooth DualSense to its full reports, became `SDL_HINT_JOYSTICK_ENHANCED_REPORTS` (confirmed in the bindings and the native library). That SDL has no Raw Input or Windows.Gaming.Input joystick driver, so the USER-object leak's hint is gone; the reader turns the GameInput driver off. It also turns the HIDAPI Xbox drivers off for now, so XInput pads keep their `XInput#` placeholder path and stay with `XInputPadReader`; the step that removes that reader drops those two hints. SDL3 has no accelerometer-timestamp getter, so the Bluetooth range guard takes its stamp from the accelerometer sensor events. One reader for every pad also removes the XInput-versus-SDL choice that caused B116.
+SDL3 (zlib) has HIDAPI drivers for PS4, PS5, Switch Pro, Joy-Con and Xbox pads, and reads XInput and DirectInput pads itself. ppy.SDL3-CS (MIT) comes from the same maintainer as the SDL2 bindings the app used (osu!), so the reader ported function for function. The reader is ported (`Sdl3PadReader.cs`); the pinned ppy.SDL3-CS 2026.1217.0 bundles SDL 3.5.0, not the 3.4.x this doc first assumed. The hint `SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE`, set only to switch a Bluetooth DualSense to its full reports, became `SDL_HINT_JOYSTICK_ENHANCED_REPORTS` (confirmed in the bindings and the native library). That SDL has no Raw Input or Windows.Gaming.Input joystick driver, so the USER-object leak's hint is gone; the reader turns the GameInput driver off. It also turns the HIDAPI Xbox drivers off for now, so XInput pads keep their `XInput#` placeholder path and stay with `XInputPadReader`; the step that removes that reader drops those two hints. SDL3 has no accelerometer-timestamp getter, so the Bluetooth range guard takes its stamp from the accelerometer sensor events. One reader for every pad also removes the XInput-versus-SDL choice that caused B116.
 
 Idle power-off drops the Bluetooth link through `BluetoothApis.dll` (ADR 0003). SDL3 has no call that switches a pad off, so that P/Invoke probably stays.
 

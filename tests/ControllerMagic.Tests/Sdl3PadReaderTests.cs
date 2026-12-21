@@ -16,6 +16,19 @@ public class Sdl3PadReaderTests
             free.Order());
     }
 
+    [Fact]
+    public void FaceButtonsFor_NintendoLabels_FollowThePrintedLabelsNotThePositions() =>
+        Assert.Equal(
+            new Sdl3PadReader.FaceButtonMap(PadButtons.B, PadButtons.A, PadButtons.Y, PadButtons.X),
+            Sdl3PadReader.FaceButtonsFor(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B));
+
+    [Theory]
+    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_A)]
+    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_CROSS)]
+    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN)]
+    public void FaceButtonsFor_XboxAndPlayStationLabels_KeepsThePositions(SDL_GamepadButtonLabel southLabel) =>
+        Assert.Equal(Sdl3PadReader.FaceButtonMap.Xbox, Sdl3PadReader.FaceButtonsFor(southLabel));
+
     // BatteryLevel is internal, so the expectation is passed by name.
     [Theory]
     [InlineData(0, "Empty")]
