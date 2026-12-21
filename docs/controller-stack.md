@@ -4,11 +4,13 @@ Written 2026-12-21; decisions taken the same day. Every pad is read through SDL3
 
 ## Decision 1: no virtual Xbox pad
 
-The virtual pad stood in for the real one while HidHide hid it, so other programs saw a pad without a Guide button. Games don't need it: in a fullscreen game the app already un-hides the real pad and stands down (`ControllerPoller.cs:636-637`), so the game reads it directly.
+The virtual pad stood in for the real one while HidHide hid it, so other programs saw a pad without a Guide button. Fullscreen games don't need it: when the foreground window fills a monitor and isn't a watched process, the app un-hides the real pad and stands down (`ControllerPoller.cs:636-637`), so the game reads it directly.
+
+What is lost: windowed games, games that aren't in the foreground, and fullscreen watched processes (by default browsers and Steam, so cloud gaming in a browser too) read the virtual pad today. It carries the buttons, triggers and right stick, with the left stick and D-pad held neutral because the app is using them. Without it, these programs see no pad while HidHide is on, and they get the real pad back when hiding is turned off.
 
 HidHide stays for the desktop. It hides the pad so the app's own bindings are the only thing acting on it, and so Steam's Guide button doesn't open Big Picture (ADR 0003). The user chose this on 2026-12-21.
 
-What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad.
+What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, the ViGEm parts of the elevated install (`DriverInstallProtocol`'s `Vigem` kind, arguments and exit-code bits, `ElevatedDriverInstall`, `DriverPackages`), the Settings driver check, `HidHideBridge`'s `IsVirtual` filter, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad.
 
 ## Decision 2: the app's own HidHide wrapper
 
@@ -25,7 +27,7 @@ Installing HidHide currently asks Nefarius's update server for the latest releas
 
 | Package | Version | Licence | What it does here | Decision |
 |---|---|---|---|---|
-| ppy.SDL2-CS (with SDL2) | 1.0.741-alpha | SDL: zlib; bindings: not stated in the package | Reads PlayStation and Nintendo pads, with touchpad, lightbar, player LEDs, battery and rumble | **Replace** with ppy.SDL3-CS |
+| ppy.SDL2-CS (with SDL2) | 1.0.741-alpha | SDL: zlib; bindings: not stated in the package | Reads PlayStation and Nintendo pads, with touchpad, lightbar, player LEDs (a raw DualSense effects packet) and battery | **Replace** with ppy.SDL3-CS |
 | Vortice.XInput | 3.8.3 | MIT | Reads Xbox pads through XInput | **Drop**: SDL3 reads Xbox pads, wired and wireless |
 | Nefarius.ViGEm.Client | 1.21.256 | MIT | Drives the virtual Xbox 360 pad | **Drop** (decision 1) |
 | Nefarius.Drivers.HidHide | 3.5.1 | MIT | Hides the real pad and downloads the HidHide installer (`HidHideSetupProvider`) | **Replace** with the app's own wrapper (decision 2) |
@@ -37,7 +39,7 @@ All licences except SDL2-CS's bindings come from the packages' own `.nuspec` fil
 
 ### SDL2 to SDL3
 
-SDL3 (zlib, 3.4.22 stable since 1 Dec 2026) has HIDAPI drivers for PS4, PS5, Switch Pro, Joy-Con and Xbox pads, and covers XInput, Windows.Gaming.Input and Raw Input itself. ppy.SDL3-CS comes from the same maintainer as the SDL2 bindings the app uses now (osu!), so the reader ports function for function. One reader for every pad also removes the XInput-versus-SDL choice that caused B116.
+SDL3 (zlib, 3.4.22 stable since 1 Dec 2026) has HIDAPI drivers for PS4, PS5, Switch Pro, Joy-Con and Xbox pads, and covers XInput, Windows.Gaming.Input and Raw Input itself. ppy.SDL3-CS comes from the same maintainer as the SDL2 bindings the app uses now (osu!), so the reader ports function for function. One known exception: the app sets `SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE` only to switch a Bluetooth DualSense to its full reports, and SDL3 replaced the PS4 and PS5 rumble hints with `SDL_HINT_JOYSTICK_ENHANCED_REPORTS` (to confirm when porting). One reader for every pad also removes the XInput-versus-SDL choice that caused B116.
 
 Idle power-off drops the Bluetooth link through `BluetoothApis.dll` (ADR 0003). SDL3 has no call that switches a pad off, so that P/Invoke probably stays.
 
