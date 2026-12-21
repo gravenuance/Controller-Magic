@@ -8,6 +8,18 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+### Changed
+- Controller Magic no longer installs or uses ViGEmBus. "Use HidHide" now only needs HidHide:
+  it hides the real controller, so only Controller Magic's own bindings act on it and the
+  Guide button can't open Big Picture. A fullscreen game still gets the real controller, as
+  before.
+- While "Use HidHide" is on, programs other than a fullscreen game no longer see a controller:
+  windowed games, games in the background, and fullscreen browsers or Steam used to get a
+  virtual Xbox pad (buttons, triggers and right stick, with the left stick and D-pad held
+  neutral). They get the real controller back when you turn "Use HidHide" off.
+- If you installed ViGEmBus only for Controller Magic, you can uninstall it from Windows'
+  installed apps.
+
 ## [1.15.1] - 2026-12-21
 
 ### Fixed

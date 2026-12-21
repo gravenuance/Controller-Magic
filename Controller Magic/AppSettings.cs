@@ -57,9 +57,9 @@ namespace ControllerMagic
         // set up once - after that, whatever the user has it set to (on or off) is left alone.
         public bool HasInitializedStartup { get; set; }
 
-        // Hides the physical controller (via HidHide) and re-emits it through a virtual pad (via
-        // ViGEmBus) so the Guide/Home/Steam button can never reach Xbox Game Bar or Steam's Big
-        // Picture mode - neither exposes a config flag for that, so this is the only reliable fix.
+        // Hides the physical controller (via HidHide) so only this app's own bindings act on it and the
+        // Guide/Home/Steam button can't reach Xbox Game Bar or Steam's Big Picture mode - neither
+        // exposes a config flag for that, so this is the only reliable fix. A fullscreen game gets the pad back.
         public bool UseHidHide { get; set; }
 
         // Moves the window a controller click on the taskbar brings up to the monitor under the cursor.

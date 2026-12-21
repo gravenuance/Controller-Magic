@@ -58,7 +58,7 @@ internal sealed class ResourceUsageMonitor : IDisposable
     // separate from the logged snapshot below, so a caller can act on the value directly.
     public static uint GetUserObjectCount() => GetGuiResources(CurrentProcess, GrUserObjects);
 
-    // Callable on demand around a specific action (a HidHide/ViGEm activate or deactivate, a
+    // Callable on demand around a specific action (a HidHide activate or deactivate, a
     // Settings dialog open/close), not just from the periodic timer - a count that jumps between
     // a "before" and "after" snapshot around one specific action pins the leak to that action
     // directly, instead of only being visible at the next scheduled snapshot with no way to tell

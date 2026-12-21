@@ -6,21 +6,15 @@ internal enum PassthroughNotice
     TurnedOffBySafetyCutoff,
 }
 
-internal readonly record struct PassthroughTarget(bool Hiding, bool VirtualPad, bool BlockConnection);
+internal readonly record struct PassthroughTarget(bool Hiding, bool BlockConnection);
 
-// Sits alongside ControllerPoller's existing read path (XInput/SDL -> PadState) rather than
-// replacing it: when active, this additionally feeds the same per-tick PadState into a virtual
-// Xbox 360 controller (via VigemBridge) while the real device is cloaked from everything else
-// (via HidHideBridge) - so a game, Steam, or Windows' own UI only ever sees the virtual pad.
-// That virtual pad structurally can never report the Guide button (PadButtons has no Guide bit
-// to carry one), and its left stick/D-pad are kept neutral the whole time this is active, since
-// that's also the whole time this app itself is using them for mouse/keyboard emulation - see
-// VirtualPadReportMapper for why real values there would otherwise fight with Windows' built-in
-// gamepad-driven UI focus navigation.
-internal sealed class GamepadPassthroughController : IDisposable
+// Sits alongside ControllerPoller's existing read path (XInput/SDL -> PadState): while active, the
+// real pad is cloaked (via HidHideBridge) from everything but this app, so only the app's own
+// bindings act on it and Steam's Guide button can't open Big Picture. A fullscreen game suspends
+// this, un-hiding the pad so the game reads it directly.
+internal sealed class GamepadPassthroughController
 {
     private readonly IHidHide _hidHide;
-    private readonly IVirtualPad _vigem;
     private readonly TimeProvider _clock;
     private readonly Func<bool> _settingOn;
     private readonly Func<Action, Task> _runInBackground;
@@ -32,14 +26,11 @@ internal sealed class GamepadPassthroughController : IDisposable
     // tick, so it needs to be a single primitive to be safely volatile.
     private volatile bool _driversReady;
     private bool _startupResetDone;
-    // What's really in place, never what was asked for: a failed connect or a dropped virtual pad
-    // has to show up here, or the real pad stays hidden with nothing replacing it.
+    // What's really in place, never what was asked for: a failed cloak must not read as hidden.
     private volatile bool _cloaked;
-    private volatile bool _virtualPadExpected;
-    private readonly VirtualPadRetry _virtualPadRetry;
     // Only the poll thread starts transitions, and only once the previous one has finished.
     private Task _transition = Task.CompletedTask;
-    // Once set (under the gate), nothing may cloak or connect again: a transition still running
+    // Once set (under the gate), nothing may cloak again: a transition still running
     // when Shutdown uncloaks would otherwise leave the pad hidden after exit.
     private readonly Lock _shutdownGate = new();
     private volatile bool _shutDown;
@@ -66,57 +57,47 @@ internal sealed class GamepadPassthroughController : IDisposable
     private bool _thresholdLogged;
 
     public GamepadPassthroughController()
-        : this(new HidHideBridge(), new VigemBridge(), TimeProvider.System,
+        : this(new HidHideBridge(), TimeProvider.System,
             () => AppSettings.Instance.UseHidHide, action => Task.Run(action), DriverDependency.Detect)
     {
     }
 
     internal GamepadPassthroughController(
-        IHidHide hidHide, IVirtualPad virtualPad, TimeProvider clock,
+        IHidHide hidHide, TimeProvider clock,
         Func<bool> settingOn, Func<Action, Task> runInBackground, Func<IHidHide, DriverStatus> detectDrivers)
-        : this(hidHide, virtualPad, clock, settingOn, runInBackground, detectDrivers, ResourceUsageMonitor.GetUserObjectCount)
+        : this(hidHide, clock, settingOn, runInBackground, detectDrivers, ResourceUsageMonitor.GetUserObjectCount)
     {
     }
 
     internal GamepadPassthroughController(
-        IHidHide hidHide, IVirtualPad virtualPad, TimeProvider clock,
+        IHidHide hidHide, TimeProvider clock,
         Func<bool> settingOn, Func<Action, Task> runInBackground, Func<IHidHide, DriverStatus> detectDrivers,
         Func<uint> userObjectCount)
     {
         _userObjectCount = userObjectCount;
         _hidHide = hidHide;
-        _vigem = virtualPad;
         _clock = clock;
         _settingOn = settingOn;
         _runInBackground = runInBackground;
         _detectDrivers = detectDrivers;
-        _virtualPadRetry = new VirtualPadRetry(clock);
     }
 
     // Pure policy, isolated from driver I/O so it's directly testable: the feature only ever
-    // runs with the setting on, the drivers actually present, and no fullscreen exclusion zone
+    // runs with the setting on, HidHide actually present, and no fullscreen exclusion zone
     // currently suppressing it.
     internal static bool ComputeShouldBeActive(bool settingOn, bool driversReady, bool fullscreenSuspended) =>
         settingOn && driversReady && !fullscreenSuspended;
 
     // Hiding doesn't wait for a controller: HidHide only filters opens made after it starts, so a
     // pad has to arrive already hidden or Steam and the system grab it first.
-    // A pad that can't get a virtual replacement right now stays visible rather than vanishing.
     internal static PassthroughTarget ComputeTarget(
         bool settingOn, bool driversReady, bool fullscreenSuspended,
-        bool padConnected, bool connectionKnown, bool connectionBlocked, bool virtualPadUnavailable)
+        bool connectionKnown, bool connectionBlocked)
     {
         if (!ComputeShouldBeActive(settingOn, driversReady, fullscreenSuspended))
             return default;
 
-        bool virtualPadWanted = padConnected && connectionKnown;
-        if (virtualPadWanted && virtualPadUnavailable)
-            return default;
-
-        return new PassthroughTarget(
-            Hiding: true,
-            VirtualPad: virtualPadWanted,
-            BlockConnection: connectionKnown && !connectionBlocked);
+        return new PassthroughTarget(Hiding: true, BlockConnection: connectionKnown && !connectionBlocked);
     }
 
     // Only a connection that arrived while cloaked and already block-listed is hidden from everyone.
@@ -128,7 +109,7 @@ internal sealed class GamepadPassthroughController : IDisposable
     public void RefreshDriverStatus()
     {
         var status = _detectDrivers(_hidHide);
-        _driversReady = status.HidHideInstalled && status.VigemInstalled;
+        _driversReady = status.HidHideInstalled;
     }
 
     // Run before SDL first lists devices: a pad an earlier run left hidden must already be visible
@@ -149,12 +130,7 @@ internal sealed class GamepadPassthroughController : IDisposable
     // Whether the pad is, or is about to be, hidden: a fullscreen game must get it back even before it arrives.
     public bool HidesPad => _cloaked || ComputeShouldBeActive(_settingOn(), _driversReady, fullscreenSuspended: false);
 
-    // The XInput slots the virtual pad may occupy, a bit each - ControllerPoller feeds this to
-    // XInputPadReader so its slot-scanning never reads this app's own virtual pad back as if it
-    // were a real controller.
-    public int VirtualPadXInputSlots => _vigem.ExcludedXInputSlots;
-
-    public void Tick(PadState pad, bool gotPad, PhysicalDeviceIdentity? deviceIdentity, int connectionSerial)
+    public void Tick(PhysicalDeviceIdentity? deviceIdentity, int connectionSerial)
     {
         if (_shutDown)
             return;
@@ -179,12 +155,9 @@ internal sealed class GamepadPassthroughController : IDisposable
         TrackConnection(deviceIdentity, connectionSerial);
 
         if (_transition.IsCompleted)
-            StartTransitionIfNeeded(gotPad);
+            StartTransitionIfNeeded();
 
-        if (gotPad && _vigem.IsConnected)
-            _vigem.SubmitReport(pad, includeStickAndDpad: false);
-
-        // Runs every tick regardless of active state, not just while submitting reports: a real
+        // Runs every tick regardless of active state, not just while hiding: a real
         // session showed the USER-object count keep climbing well past the safety threshold even
         // several seconds *after* this had already turned the feature off, which the previous
         // version of this check - nested inside "only while active" - had no visibility into at
@@ -194,21 +167,12 @@ internal sealed class GamepadPassthroughController : IDisposable
         CheckResourceSafety();
     }
 
-    private void StartTransitionIfNeeded(bool gotPad)
+    private void StartTransitionIfNeeded()
     {
-        NoteVirtualPadDropped();
-
-        bool settingOn = _settingOn();
-        bool driversReady = _driversReady;
-        bool fullscreenSuspended = _fullscreenSuspended;
-        if (!ComputeShouldBeActive(settingOn, driversReady, fullscreenSuspended))
-            _virtualPadRetry.Reset();
-
         var target = ComputeTarget(
-            settingOn, driversReady, fullscreenSuspended,
-            gotPad, _connection != null, _connection?.BlockAttempted ?? false,
-            virtualPadUnavailable: !_virtualPadRetry.CanAttempt);
-        var current = new PassthroughTarget(_cloaked, _vigem.IsConnected, BlockConnection: false);
+            _settingOn(), _driversReady, _fullscreenSuspended,
+            _connection != null, _connection?.BlockAttempted ?? false);
+        var current = new PassthroughTarget(_cloaked, BlockConnection: false);
         if (target == current || (target.Hiding != current.Hiding && CloakRetryPending()))
             return;
 
@@ -236,24 +200,12 @@ internal sealed class GamepadPassthroughController : IDisposable
         return _clock.GetElapsedTime(failedAt) < delay;
     }
 
-    // A failed submit disconnects the bridge on its own; counting that as a failed attempt paces a
-    // pad that keeps failing instead of reconnecting it every tick.
-    private void NoteVirtualPadDropped()
-    {
-        if (!_virtualPadExpected || _vigem.IsConnected)
-            return;
-
-        _virtualPadExpected = false;
-        RecordConnectFailure("dropped");
-    }
-
     private void TrackConnection(PhysicalDeviceIdentity? deviceIdentity, int connectionSerial)
     {
         if (deviceIdentity is not { IsValid: true } device || connectionSerial == _connection?.Serial)
             return;
 
         _connection = new Connection(connectionSerial, device, cloakedAtArrival: _cloaked);
-        _virtualPadRetry.Reset();
     }
 
     private void CheckResourceSafety()
@@ -297,8 +249,7 @@ internal sealed class GamepadPassthroughController : IDisposable
         NoticeRaised?.Invoke(PassthroughNotice.TurnedOffBySafetyCutoff);
     }
 
-    // Blocks before cloaking so a newly hidden device never has an unfiltered moment, and connects
-    // the virtual pad before cloaking so a failed connect never leaves the real one hidden. Turning
+    // Blocks before cloaking so a newly hidden device never has an unfiltered moment. Turning
     // off only flips the cloak flag - allow-list and block-list entries stay so re-activating is instant.
     private void ApplyTransition(PassthroughTarget current, PassthroughTarget target, Connection? toBlock)
     {
@@ -315,13 +266,7 @@ internal sealed class GamepadPassthroughController : IDisposable
             if (toBlock != null)
                 BlockConnection(toBlock);
 
-            bool virtualPadReady = !target.VirtualPad || current.VirtualPad || ConnectVirtualPad();
-            bool cloakApplied = SetCloaked(target.Hiding && virtualPadReady);
-
-            // With the real pad still visible, a virtual one would show games two controllers.
-            bool hidingFailed = target.Hiding && virtualPadReady && !cloakApplied;
-            if ((!target.VirtualPad && current.VirtualPad) || (hidingFailed && _vigem.IsConnected))
-                DisconnectVirtualPad();
+            SetCloaked(target.Hiding);
 
             ResourceUsageMonitor.LogSnapshot("after-transition");
         }
@@ -331,68 +276,25 @@ internal sealed class GamepadPassthroughController : IDisposable
         }
     }
 
-    private bool ConnectVirtualPad()
-    {
-        if (_shutDown)
-            return false;
-
-        if (!_vigem.TryConnect())
-        {
-            RecordConnectFailure("failed to connect");
-            return false;
-        }
-
-        // Shutdown may have disconnected while this was still connecting.
-        if (_shutDown)
-        {
-            _vigem.Disconnect();
-            return false;
-        }
-
-        _virtualPadRetry.RecordConnected();
-        _virtualPadExpected = true;
-        return true;
-    }
-
-    private void RecordConnectFailure(string what)
-    {
-        int failures = _virtualPadRetry.RecordFailure();
-        string next = failures < VirtualPadRetry.MaxAttempts
-            ? "retrying shortly"
-            : "giving up until the controller reconnects";
-        AppLog.Default.Warning(
-            $"GamepadPassthroughController: virtual pad {what} ({failures} of {VirtualPadRetry.MaxAttempts}); " +
-            $"real controller left visible, {next}");
-    }
-
-    private void DisconnectVirtualPad()
-    {
-        _virtualPadExpected = false;
-        _vigem.Disconnect();
-    }
-
     // _cloaked changes only when HidHide took the change; a failure is retried, backing off from
-    // CloakRetryDelay. Returns whether the cloak is now as asked.
-    private bool SetCloaked(bool cloaked)
+    // CloakRetryDelay.
+    private void SetCloaked(bool cloaked)
     {
         lock (_shutdownGate)
         {
-            if (cloaked == _cloaked)
-                return true;
-            if (cloaked && _shutDown)
-                return false;
+            if (cloaked == _cloaked || (cloaked && _shutDown))
+                return;
 
             if (!_hidHide.SetCloakingEnabled(cloaked))
             {
                 Volatile.Write(ref _cloakFailures, _cloakFailures + 1);
                 Volatile.Write(ref _cloakFailedAt, _clock.GetTimestamp());
-                return false;
+                return;
             }
 
             Volatile.Write(ref _cloakFailures, 0);
             Volatile.Write(ref _cloakFailedAt, 0);
             _cloaked = cloaked;
-            return true;
         }
     }
 
@@ -452,7 +354,6 @@ internal sealed class GamepadPassthroughController : IDisposable
             if (!_transition.Wait(ShutdownWait))
                 AppLog.Default.Warning("GamepadPassthroughController: a transition was still running at shutdown");
 
-            DisconnectVirtualPad();
             lock (_shutdownGate)
             {
                 // Another tool's cloaking is left alone, as at startup. A failure is logged by the
@@ -466,11 +367,5 @@ internal sealed class GamepadPassthroughController : IDisposable
         {
             AppLog.Default.Warning("GamepadPassthroughController: error during shutdown cleanup", ex);
         }
-    }
-
-    public void Dispose()
-    {
-        Shutdown();
-        _vigem.Dispose();
     }
 }

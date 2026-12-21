@@ -23,7 +23,7 @@ public class GamepadPassthroughControllerTests
     }
 
     [Fact]
-    public void Tick_SettingOnWithPad_BlocksCloaksAndConnectsTheVirtualPad()
+    public void Tick_SettingOnWithPad_BlocksAndCloaksIt()
     {
         var harness = new PassthroughHarness();
 
@@ -31,12 +31,11 @@ public class GamepadPassthroughControllerTests
 
         Assert.Equal([PassthroughHarness.Device.InterfacePath], harness.HidHide.BlockedPaths);
         Assert.True(harness.HidHide.Cloaked);
-        Assert.True(harness.VirtualPad.IsConnected);
     }
 
-    // Regression: a failed cloak was recorded as done, leaving games two controllers and no retry.
+    // Regression: a failed cloak was recorded as done, so the pad stayed visible with no retry.
     [Fact]
-    public void Tick_CloakFails_NoVirtualPadIsLeftBesideTheVisibleRealOneAndItRetriesAfterADelay()
+    public void Tick_CloakFails_RetriesAfterADelay()
     {
         var harness = new PassthroughHarness { SettingOn = false };
         harness.TickWithoutPad();
@@ -44,17 +43,16 @@ public class GamepadPassthroughControllerTests
         harness.HidHide.FailCloakChanges = 1;
 
         harness.TickWithPad();
-        bool virtualPadAfterFailure = harness.VirtualPad.IsConnected;
+        bool hiddenAfterFailure = harness.HidHide.Cloaked;
         int attempts = harness.HidHide.CloakChangeAttempts;
         harness.TickWithPad();
         int attemptsBeforeDelay = harness.HidHide.CloakChangeAttempts;
         harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
         harness.TickWithPad();
 
-        Assert.False(virtualPadAfterFailure);
+        Assert.False(hiddenAfterFailure);
         Assert.Equal(attempts, attemptsBeforeDelay);
         Assert.True(harness.HidHide.Cloaked);
-        Assert.True(harness.VirtualPad.IsConnected);
     }
 
     // Regression: a failed uncloak for a fullscreen game was recorded as done, so the game never got the pad.
@@ -98,7 +96,7 @@ public class GamepadPassthroughControllerTests
         harness.TickWithPad();
 
         harness.TickWithoutPad();
-        harness.Controller.Tick(default, gotPad: true, PassthroughHarness.Device, PassthroughHarness.Serial + 1);
+        harness.Controller.Tick(PassthroughHarness.Device, PassthroughHarness.Serial + 1);
 
         Assert.False(harness.Controller.ReconnectNeeded);
     }
@@ -122,113 +120,6 @@ public class GamepadPassthroughControllerTests
         harness.TickWithoutPad();
 
         Assert.False(harness.Controller.ReconnectNeeded);
-    }
-
-    [Fact]
-    public void Tick_VirtualPadFailsToConnect_RealPadIsNotLeftHidden()
-    {
-        var harness = new PassthroughHarness();
-        harness.VirtualPad.ConnectSucceeds = false;
-        harness.TickWithoutPad();
-        Assert.True(harness.HidHide.Cloaked);
-
-        harness.TickWithPad();
-        harness.TickWithPad();
-
-        Assert.False(harness.HidHide.Cloaked);
-        Assert.False(harness.VirtualPad.IsConnected);
-    }
-
-    [Fact]
-    public void Tick_VirtualPadFailedOnce_RetriesAfterABackoffAndHidesOnceItConnects()
-    {
-        var harness = new PassthroughHarness();
-        harness.VirtualPad.ConnectSucceeds = false;
-        harness.TickWithPad();
-        harness.VirtualPad.ConnectSucceeds = true;
-
-        harness.TickWithPad();
-        Assert.Equal(1, harness.VirtualPad.ConnectAttempts);
-
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        harness.TickWithPad();
-
-        Assert.Equal(2, harness.VirtualPad.ConnectAttempts);
-        Assert.True(harness.VirtualPad.IsConnected);
-        Assert.True(harness.HidHide.Cloaked);
-    }
-
-    [Fact]
-    public void Tick_VirtualPadDropsWhileInUse_UncloaksThenReconnectsAfterABackoff()
-    {
-        var harness = new PassthroughHarness();
-        harness.TickWithPad();
-
-        harness.VirtualPad.DropConnection();
-        harness.TickWithPad();
-        harness.TickWithPad();
-        Assert.False(harness.HidHide.Cloaked);
-
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        harness.TickWithPad();
-
-        Assert.Equal(2, harness.VirtualPad.ConnectAttempts);
-        Assert.True(harness.VirtualPad.IsConnected);
-        Assert.True(harness.HidHide.Cloaked);
-    }
-
-    [Fact]
-    public void Tick_VirtualPadDropsRightAfterEveryConnect_StillGivesUpAfterMaxAttempts()
-    {
-        var harness = new PassthroughHarness();
-
-        for (int i = 0; i < 20; i++)
-        {
-            harness.TickWithPad();
-            harness.VirtualPad.DropConnection();
-            harness.TickWithPad();
-            harness.Clock.Advance(TimeSpan.FromSeconds(20));
-        }
-
-        Assert.Equal(VirtualPadRetry.MaxAttempts, harness.VirtualPad.ConnectAttempts);
-    }
-
-    [Fact]
-    public void Tick_VirtualPadDropsAfterStayingUp_StartsTheBackoffAfresh()
-    {
-        var harness = new PassthroughHarness();
-        for (int i = 0; i < 3; i++)
-        {
-            harness.TickWithPad();
-            harness.VirtualPad.DropConnection();
-            harness.TickWithPad();
-            harness.Clock.Advance(TimeSpan.FromSeconds(20));
-        }
-
-        harness.TickWithPad();
-        harness.Clock.Advance(TimeSpan.FromMinutes(5));
-        harness.VirtualPad.DropConnection();
-        harness.TickWithPad();
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        harness.TickWithPad();
-
-        Assert.Equal(5, harness.VirtualPad.ConnectAttempts);
-        Assert.True(harness.VirtualPad.IsConnected);
-    }
-
-    [Fact]
-    public void Shutdown_WithATransitionStillPending_ItCannotConnectTheVirtualPadAfterwards()
-    {
-        var harness = new PassthroughHarness();
-        harness.TickWithoutPad();
-        harness.Runner.Hold = true;
-        harness.TickWithPad();
-
-        harness.Controller.Shutdown();
-        harness.Runner.RunHeld();
-
-        Assert.False(harness.VirtualPad.IsConnected);
-        Assert.False(harness.HidHide.Cloaked);
     }
 
     [Fact]
@@ -316,27 +207,67 @@ public class GamepadPassthroughControllerTests
         harness.TickWithPad();
 
         Assert.False(harness.HidHide.Cloaked);
-        Assert.Equal(0, harness.VirtualPad.ConnectAttempts);
     }
 
     [Fact]
-    public void Tick_VirtualPadKeepsFailing_GivesUpUntilTheControllerReconnects()
+    public void Shutdown_WhileHiding_UnhidesThePad()
     {
         var harness = new PassthroughHarness();
-        harness.VirtualPad.ConnectSucceeds = false;
+        harness.TickWithPad();
+        Assert.True(harness.HidHide.Cloaked);
 
-        for (int i = 0; i < 20; i++)
-        {
-            harness.TickWithPad();
-            harness.Clock.Advance(TimeSpan.FromMinutes(1));
-        }
+        harness.Controller.Shutdown();
 
-        Assert.Equal(VirtualPadRetry.MaxAttempts, harness.VirtualPad.ConnectAttempts);
         Assert.False(harness.HidHide.Cloaked);
+    }
 
-        harness.Controller.Tick(default, gotPad: true, PassthroughHarness.Device, PassthroughHarness.Serial + 1);
+    [Fact]
+    public void Tick_SettingOnAndHidHideInstalled_HidesWithoutAnyOtherDriver()
+    {
+        var harness = new PassthroughHarness();
 
-        Assert.Equal(VirtualPadRetry.MaxAttempts + 1, harness.VirtualPad.ConnectAttempts);
+        harness.TickWithoutPad();
+
+        Assert.True(harness.HidHide.Cloaked);
+    }
+
+    [Fact]
+    public void Tick_HidHideNotInstalled_NeverHides()
+    {
+        var harness = new PassthroughHarness { HidHideInstalled = false };
+
+        harness.TickWithPad();
+        harness.TickWithPad();
+
+        Assert.False(harness.HidHide.Cloaked);
+    }
+
+    [Fact]
+    public void Tick_SettingTurnedOff_UnhidesThePad()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+
+        harness.SettingOn = false;
+        harness.TickWithPad();
+
+        Assert.False(harness.HidHide.Cloaked);
+    }
+
+    [Fact]
+    public void Tick_FullscreenSuspendedThenResumed_UnhidesThenHidesAgain()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+
+        harness.Controller.SetFullscreenSuspended(true);
+        harness.TickWithPad();
+        bool hiddenWhileSuspended = harness.HidHide.Cloaked;
+        harness.Controller.SetFullscreenSuspended(false);
+        harness.TickWithPad();
+
+        Assert.False(hiddenWhileSuspended);
+        Assert.True(harness.HidHide.Cloaked);
     }
 }
 
@@ -347,23 +278,20 @@ public class PassthroughTargetTests
     {
         var target = GamepadPassthroughController.ComputeTarget(
             settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: false, connectionKnown: false, connectionBlocked: false,
-            virtualPadUnavailable: false);
+            connectionKnown: false, connectionBlocked: false);
 
         Assert.True(target.Hiding);
-        Assert.False(target.VirtualPad);
         Assert.False(target.BlockConnection);
     }
 
     [Fact]
-    public void ComputeTarget_NewUnblockedConnection_BlocksItAndConnectsTheVirtualPad()
+    public void ComputeTarget_NewUnblockedConnection_BlocksIt()
     {
         var target = GamepadPassthroughController.ComputeTarget(
             settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: true, connectionKnown: true, connectionBlocked: false,
-            virtualPadUnavailable: false);
+            connectionKnown: true, connectionBlocked: false);
 
-        Assert.Equal(new PassthroughTarget(Hiding: true, VirtualPad: true, BlockConnection: true), target);
+        Assert.Equal(new PassthroughTarget(Hiding: true, BlockConnection: true), target);
     }
 
     [Fact]
@@ -371,8 +299,7 @@ public class PassthroughTargetTests
     {
         var target = GamepadPassthroughController.ComputeTarget(
             settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: true, connectionKnown: true, connectionBlocked: true,
-            virtualPadUnavailable: false);
+            connectionKnown: true, connectionBlocked: true);
 
         Assert.False(target.BlockConnection);
     }
@@ -385,44 +312,9 @@ public class PassthroughTargetTests
     {
         var target = GamepadPassthroughController.ComputeTarget(
             settingOn, driversReady, fullscreenSuspended,
-            padConnected: true, connectionKnown: true, connectionBlocked: false,
-            virtualPadUnavailable: false);
+            connectionKnown: true, connectionBlocked: false);
 
         Assert.Equal(default, target);
-    }
-
-    [Fact]
-    public void ComputeTarget_PadReadButIdentityUnknown_NoVirtualPadSinceTheRealOneCantBeHidden()
-    {
-        var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: true, connectionKnown: false, connectionBlocked: false,
-            virtualPadUnavailable: false);
-
-        Assert.True(target.Hiding);
-        Assert.False(target.VirtualPad);
-    }
-
-    [Fact]
-    public void ComputeTarget_VirtualPadUnavailableForAConnectedPad_LeavesTheRealPadVisible()
-    {
-        var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: true, connectionKnown: true, connectionBlocked: false,
-            virtualPadUnavailable: true);
-
-        Assert.Equal(default, target);
-    }
-
-    [Fact]
-    public void ComputeTarget_VirtualPadUnavailableWithNoPad_StillHidesSoAnArrivingPadStartsHidden()
-    {
-        var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            padConnected: false, connectionKnown: false, connectionBlocked: false,
-            virtualPadUnavailable: true);
-
-        Assert.True(target.Hiding);
     }
 
     [Theory]

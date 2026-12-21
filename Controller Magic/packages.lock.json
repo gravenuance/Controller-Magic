@@ -18,12 +18,6 @@
         "resolved": "6.2.0",
         "contentHash": "06/Em1D1rJg4QOJv2RYNf6wofgK0sDeLC5shDE2JSQX4he03PBOiN0j6q7zWwKPSVl/zgMdDbrV8Pz5ri/UlUg=="
       },
-      "Nefarius.ViGEm.Client": {
-        "type": "Direct",
-        "requested": "[1.21.256, )",
-        "resolved": "1.21.256",
-        "contentHash": "VJMO6hkalOZ7YdXTwcR881aTgPZlN7thEs3x6CWE/kEu7SdE5bY7QuDXkR2eqXfPAee4NrxInIAqa45PorpTsA=="
-      },
       "Newtonsoft.Json": {
         "type": "Direct",
         "requested": "[13.0.4, )",

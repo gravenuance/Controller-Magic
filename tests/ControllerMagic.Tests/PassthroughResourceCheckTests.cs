@@ -27,15 +27,14 @@ public sealed class PassthroughResourceCheckTests : IDisposable
 
     private readonly SettableClock _clock = new();
     private int _checks;
-    private readonly FakeVirtualPad _virtualPad = new();
     private readonly GamepadPassthroughController _controller;
 
     public PassthroughResourceCheckTests()
     {
         var runner = new FakeBackgroundRunner();
         _controller = new GamepadPassthroughController(
-            new FakeHidHide(), _virtualPad, _clock, () => false, runner.Run,
-            _ => new DriverStatus(HidHideInstalled: true, VigemInstalled: true, NetworkAvailable: true),
+            new FakeHidHide(), _clock, () => false, runner.Run,
+            _ => new DriverStatus(HidHideInstalled: true, NetworkAvailable: true),
             () =>
             {
                 _checks++;
@@ -43,13 +42,9 @@ public sealed class PassthroughResourceCheckTests : IDisposable
             });
     }
 
-    public void Dispose()
-    {
-        _controller.Dispose();
-        _virtualPad.Dispose();
-    }
+    public void Dispose() => _controller.Shutdown();
 
-    private void Tick() => _controller.Tick(default, gotPad: false, null, 0);
+    private void Tick() => _controller.Tick(null, 0);
 
     [Fact]
     public void ResourceCheck_RunsAtMostEveryHalfSecond()

@@ -48,12 +48,13 @@ remote outside of fullscreen games — a background tray app, not a window you k
 - **Use HidHide** (optional, off by default) — stops the Guide/Home/Steam button from opening
   Xbox Game Bar or Steam's Big Picture mode, so it's free to be used for something else, and
   stops the left stick/D-pad from also driving Windows' built-in gamepad UI focus navigation
-  (which otherwise fights with using the stick as a mouse). Needs two one-time driver downloads
-  (HidHide + ViGEmBus, fetched and installed automatically behind a single admin prompt the
-  first time it's turned on) and may be blocked by some anti-cheat systems (BattlEye,
-  EasyAntiCheat) while it's active. A controller that was already connected when hiding started
-  (Steam grabs it at login) stays visible until it reconnects - a warning icon beside "Use
-  HidHide" in Settings shows when you need to turn it off and on once.
+  (which otherwise fights with using the stick as a mouse). While it's on, other programs see no
+  controller; a fullscreen game gets the real one back. Needs a one-time HidHide download
+  (fetched and installed automatically behind an admin prompt the first time it's turned on)
+  and may be blocked by some anti-cheat systems (BattlEye, EasyAntiCheat) while it's active. A
+  controller that was already connected when hiding started (Steam grabs it at login) stays
+  visible until it reconnects - a warning icon beside "Use HidHide" in Settings shows when you
+  need to turn it off and on once.
 - **Right-click (or double-click) the tray icon** for Settings, Pause, Restart, and Exit.
   Pause stops everything Controller Magic does (mouse, keyboard, media buttons, HidHide, idle
   power-off) and leaves the controller as if the app weren't running, until you pick Resume.

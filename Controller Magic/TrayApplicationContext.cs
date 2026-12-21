@@ -238,7 +238,7 @@ namespace ControllerMagic
         }
 
         // Windows ends the process soon after this returns, without the message loop ever
-        // unwinding, so the uncloak and virtual-pad removal have to run here and now.
+        // unwinding, so the uncloak has to run here and now.
         private void OnSessionEnded(object? sender, SessionEndedEventArgs e)
         {
             AppLog.Default.Info($"Session ending ({e.Reason}); shutting down");

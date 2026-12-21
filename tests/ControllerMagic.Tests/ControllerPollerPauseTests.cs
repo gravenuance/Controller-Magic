@@ -34,7 +34,7 @@ public class ControllerPollerPauseTests
     }
 
     [Fact]
-    public void StandDownForPause_WhilePassthroughActive_UncloaksTheRealPadAndRemovesTheVirtualOne()
+    public void StandDownForPause_WhilePassthroughActive_UncloaksTheRealPad()
     {
         var harness = new PassthroughHarness();
         using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
@@ -43,7 +43,6 @@ public class ControllerPollerPauseTests
         poller.StandDownForPause();
 
         Assert.False(harness.HidHide.Cloaked);
-        Assert.False(harness.VirtualPad.IsConnected);
     }
 
     [Fact]

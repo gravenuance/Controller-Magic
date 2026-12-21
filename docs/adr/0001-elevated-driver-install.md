@@ -1,6 +1,10 @@
 # 0001: Install drivers from an elevated copy of the app
 **Status:** Accepted · **Date:** 2026-09-25
 
+> **2026-12-21:** ViGEmBus was dropped; the app no longer installs or uses it, so only HidHide is
+> installed this way and the `vigem` and `both` arguments and the second exit-code nibble are gone.
+> The text below keeps the original decision. See [controller-stack.md](../controller-stack.md).
+
 ## Context
 "Use HidHide" needs the HidHide and ViGEmBus drivers, which the app downloads and installs behind
 one UAC prompt. The installers were downloaded to `%LocalAppData%\ControllerMagic\drivers`,
