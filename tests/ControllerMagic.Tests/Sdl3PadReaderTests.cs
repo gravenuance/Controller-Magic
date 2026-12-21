@@ -109,4 +109,17 @@ public sealed class Sdl3PadReaderTests : IDisposable
         Assert.Equal([Orange, Green], _first.LightbarColors);
         Assert.Equal([Orange, Green], _second.LightbarColors);
     }
+
+    // Regression: SDL drops a colour equal to its last one for 5 s, so a game's colour stayed on.
+    [Fact]
+    public void SetLightbar_SameColourSoonAfterARelease_ReachesThePadAgain()
+    {
+        _reader.SetLightbar(Orange);
+        _reader.ReleaseLightbar();
+        _first.LightbarColors.Clear();
+
+        _reader.SetLightbar(Orange);
+
+        Assert.Equal(Orange, _first.LightbarColors.LastOrDefault());
+    }
 }

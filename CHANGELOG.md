@@ -36,6 +36,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - With two controllers of the same kind connected (two Xbox pads, or a PlayStation and a Nintendo
   pad), pressing a button on the other one now switches to it. Before, only the first one worked
   until it was disconnected.
+- A game's lightbar colour no longer stays on when you leave fullscreen within 5 seconds of
+  entering it.
 
 ## [1.15.1] - 2026-12-21
 

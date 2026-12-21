@@ -28,6 +28,7 @@ internal sealed unsafe class SdlPad : IDisposable
     private readonly PlayerLightsSchedule _playerLights;
     private bool _playerLightsFailureLogged;
     private Color? _appliedLightbar;
+    private Color? _lastSentLightbar; // survives ReleaseLightbar
 
     private readonly ReportWatchdog _watchdog;
     private bool _hasReportStamp;
@@ -120,6 +121,12 @@ internal sealed unsafe class SdlPad : IDisposable
         if (!SDL_GetBooleanProperty(SDL_GetGamepadProperties(_gamepad), SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false))
             return;
 
+        // SDL drops a colour equal to its last one for 5 s, though a game may have changed the pad since;
+        // a shade one step off gets the real one through.
+        if (_lastSentLightbar == color)
+            SDL_SetGamepadLED(_gamepad, color.R, color.G, (byte)(color.B ^ 1));
+
+        _lastSentLightbar = color;
         if (!SDL_SetGamepadLED(_gamepad, color.R, color.G, color.B))
             AppLog.Default.Warning($"SdlPad: failed to set the lightbar: {SDL_GetError()}");
     }
