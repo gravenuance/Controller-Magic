@@ -16,22 +16,16 @@ internal sealed class PlayerLightsSchedule
 
     private readonly TimeProvider _clock;
     private byte? _applied;
-    private long _openedAt;
+    private readonly long _openedAt;
     private long _sentAt;
     private bool _refreshing;
 
+    // One per open of a controller: the refresh window runs from here.
     public PlayerLightsSchedule(TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
         _clock = clock;
-    }
-
-    // Call when a controller is opened, including a reopen after it dropped out.
-    public void Restart()
-    {
-        _applied = null;
-        _openedAt = _clock.GetTimestamp();
-        _refreshing = true;
+        _openedAt = clock.GetTimestamp();
     }
 
     public PlayerLightsSend Decide(byte mask)

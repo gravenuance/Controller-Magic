@@ -1,60 +1,112 @@
-using ControllerMagic;
+using Microsoft.Extensions.Time.Testing;
 using SDL;
 using Xunit;
+using static SDL.SDL3;
 
 namespace ControllerMagic.Tests;
 
-public class Sdl3PadReaderTests
+// Runs the real SDL with virtual pads only. SDL is process-wide, so every test that starts it
+// belongs in this class, whose tests never run in parallel.
+public sealed class Sdl3PadReaderTests : IDisposable
 {
-    [Fact]
-    public void ReportStampIsFree_OnlyForPlayStationPads_SinceSwitchPadsPowerTheirImuForIt()
-    {
-        var free = Enum.GetValues<SDL_GamepadType>().Where(Sdl3PadReader.ReportStampIsFree);
+    // Serials follow the order the pads arrived in.
+    private const int First = 1;
+    private const int Second = 2;
 
-        Assert.Equal(
-            [SDL_GamepadType.SDL_GAMEPAD_TYPE_PS4, SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5],
-            free.Order());
+    private static readonly Color Orange = Color.FromArgb(0x40, 0x18, 0x00);
+    private static readonly Color Green = Color.FromArgb(0x00, 0x40, 0x10);
+
+    private readonly FakeTimeProvider _clock = new();
+    private readonly Sdl3PadReader _reader;
+    private readonly VirtualPad _first;
+    private readonly VirtualPad _second;
+
+    public Sdl3PadReaderTests()
+    {
+        // Pads plugged into the machine running the tests stay out of them.
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
+
+        _reader = new Sdl3PadReader(_clock);
+        _first = new VirtualPad();
+        _second = new VirtualPad();
+        Tick();
+    }
+
+    public void Dispose()
+    {
+        _second.Dispose();
+        _first.Dispose();
+        _reader.Dispose();
+    }
+
+    private PadState Tick()
+    {
+        _reader.PumpEvents();
+        _reader.TryGetLatest(out var state);
+        return state;
     }
 
     [Fact]
-    public void FaceButtonsFor_NintendoLabels_FollowThePrintedLabelsNotThePositions() =>
-        Assert.Equal(
-            new Sdl3PadReader.FaceButtonMap(PadButtons.B, PadButtons.A, PadButtons.Y, PadButtons.X),
-            Sdl3PadReader.FaceButtonsFor(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B));
+    public void TryGetLatest_PressOnThePadListedSecond_HandsItOut()
+    {
+        int? before = _reader.ActiveConnection?.Serial;
 
-    [Theory]
-    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_A)]
-    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_CROSS)]
-    [InlineData(SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN)]
-    public void FaceButtonsFor_XboxAndPlayStationLabels_KeepsThePositions(SDL_GamepadButtonLabel southLabel) =>
-        Assert.Equal(Sdl3PadReader.FaceButtonMap.Xbox, Sdl3PadReader.FaceButtonsFor(southLabel));
+        _second.PressSouth();
+        var state = Tick();
 
-    // BatteryLevel is internal, so the expectation is passed by name.
-    [Theory]
-    [InlineData(0, "Empty")]
-    [InlineData(5, "Empty")]
-    [InlineData(6, "Low")]
-    [InlineData(20, "Low")]
-    [InlineData(21, "Medium")]
-    [InlineData(70, "Medium")]
-    [InlineData(71, "Full")]
-    [InlineData(100, "Full")]
-    [InlineData(-1, "Unknown")]
-    public void ToBatteryLevel_OnBattery_UsesSdl2sCoarseCutOffs(int percent, string expected) =>
-        Assert.Equal(
-            Enum.Parse<BatteryLevel>(expected),
-            Sdl3PadReader.ToBatteryLevel(SDL_PowerState.SDL_POWERSTATE_ON_BATTERY, percent));
+        Assert.Equal(First, before);
+        Assert.Equal(Second, _reader.ActiveConnection?.Serial);
+        Assert.Equal(PadButtons.A, state.Buttons);
+    }
 
-    [Theory]
-    [InlineData(SDL_PowerState.SDL_POWERSTATE_CHARGING)]
-    [InlineData(SDL_PowerState.SDL_POWERSTATE_CHARGED)]
-    [InlineData(SDL_PowerState.SDL_POWERSTATE_NO_BATTERY)]
-    public void ToBatteryLevel_OnCableOrCharging_IsWiredEvenWhenTheChargeIsLow(SDL_PowerState state) =>
-        Assert.Equal(BatteryLevel.Wired, Sdl3PadReader.ToBatteryLevel(state, 3));
+    [Fact]
+    public void TryGetLatest_ThePadInUseIsUnplugged_TheOtherTakesOver()
+    {
+        _first.Unplug();
+        Tick();
 
-    [Theory]
-    [InlineData(SDL_PowerState.SDL_POWERSTATE_UNKNOWN)]
-    [InlineData(SDL_PowerState.SDL_POWERSTATE_ERROR)]
-    public void ToBatteryLevel_UnknownOrError_IsUnknown(SDL_PowerState state) =>
-        Assert.Equal(BatteryLevel.Unknown, Sdl3PadReader.ToBatteryLevel(state, 50));
+        Assert.Equal(Second, _reader.ActiveConnection?.Serial);
+        Assert.Equal([Second], _reader.Connections.Select(pad => pad.Serial));
+    }
+
+    [Fact]
+    public void Connections_ListThePadsNotInUseToo() =>
+        Assert.Equal([First, Second], _reader.Connections.Select(pad => pad.Serial));
+
+    // SDL lights them on every DualSense it opens.
+    [Fact]
+    public void SetPlayerLights_TwoDualSenses_SwitchesThemOffOnBoth()
+    {
+        _reader.SetPlayerLights(ControllerLights.PlayerLightsOff);
+
+        Assert.Equal([0], _first.PlayerLightMasks);
+        Assert.Equal([0], _second.PlayerLightMasks);
+    }
+
+    // Regression: SDL's LED reset ~10 s after a pad opens lit them again, since nothing was re-sent.
+    [Fact]
+    public void SetPlayerLights_SameMaskThreeSecondsAfterOpening_IsSentAgain()
+    {
+        _reader.SetPlayerLights(ControllerLights.PlayerLightsOff);
+
+        _clock.Advance(TimeSpan.FromSeconds(3));
+        _reader.SetPlayerLights(ControllerLights.PlayerLightsOff);
+
+        Assert.Equal([0, 0], _first.PlayerLightMasks);
+    }
+
+    [Fact]
+    public void SetLightbar_EveryPadFollowsTheMode()
+    {
+        _reader.SetLightbar(Orange);
+        _second.PressSouth();
+        Tick();
+
+        _reader.SetLightbar(Green);
+
+        Assert.Equal([Orange, Green], _first.LightbarColors);
+        Assert.Equal([Orange, Green], _second.LightbarColors);
+    }
 }

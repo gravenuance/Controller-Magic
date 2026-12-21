@@ -96,9 +96,69 @@ public class GamepadPassthroughControllerTests
         harness.TickWithPad();
 
         harness.TickWithoutPad();
-        harness.Controller.Tick(PassthroughHarness.Device, PassthroughHarness.Serial + 1);
+        var reopened = PassthroughHarness.Pad with { Serial = 3 };
+        harness.Controller.Tick([reopened]);
 
         Assert.False(harness.Controller.ReconnectNeeded);
+    }
+
+    // Regression: a second pad replaced the first one's connection, so its hint was lost.
+    [Fact]
+    public void ReconnectNeeded_AnotherPadArrivesHidden_IsStillSet()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+
+        harness.TickWithBoth();
+
+        Assert.True(harness.Controller.ReconnectNeeded);
+    }
+
+    // Regression: the hint went away with the first reconnect while a spare pad was still visible.
+    [Fact]
+    public void ReconnectNeeded_OnlyOneOfTwoPadsReconnected_IsStillSet()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithBoth();
+
+        harness.Controller.Tick([PassthroughHarness.OtherPad]);
+        var reopened = PassthroughHarness.Pad with { Serial = 3 };
+        harness.Controller.Tick([PassthroughHarness.OtherPad, reopened]);
+        bool afterOneReconnect = harness.Controller.ReconnectNeeded;
+        harness.Controller.Tick([reopened]);
+
+        Assert.True(afterOneReconnect);
+        Assert.False(harness.Controller.ReconnectNeeded);
+    }
+
+    // Regression: blocking the first Xbox pad's slot blocked both, so the second looked long hidden.
+    [Fact]
+    public void ReconnectNeeded_TwoNewXboxPadsBlockedTogether_IsSetForTheSecondToo()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithoutPad();
+        harness.HidHide.XInputPadsStillUnblocked = true;
+        var first = new PadConnection("Xbox", new PhysicalDeviceIdentity("XInput#0", 0x045E, 0x02FF), Serial: 1);
+        var second = new PadConnection("Xbox", new PhysicalDeviceIdentity("XInput#1", 0x045E, 0x02FF), Serial: 2);
+        harness.Controller.Tick([first, second]);
+
+        harness.Controller.Tick([second]);
+
+        Assert.True(harness.Controller.ReconnectNeeded);
+    }
+
+    // An idle pad left visible would still open Big Picture with its Guide button.
+    [Fact]
+    public void Tick_SecondPadNotInUse_IsBlockedTooAndOnlyOnce()
+    {
+        var harness = new PassthroughHarness();
+
+        harness.TickWithBoth();
+        harness.TickWithBoth();
+
+        Assert.Equal(
+            [@"\\?\hid#vid_054c&pid_0ce6#fake", @"\\?\hid#vid_057e&pid_2009#fake"],
+            harness.HidHide.BlockedPaths);
     }
 
     [Fact]
@@ -277,31 +337,18 @@ public class PassthroughTargetTests
     public void ComputeTarget_SettingOnWithNoControllerConnected_KeepsHidingOnSoAnArrivingPadIsHiddenFromTheStart()
     {
         var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            connectionKnown: false, connectionBlocked: false);
+            settingOn: true, driversReady: true, fullscreenSuspended: false, unblockedConnections: false);
 
-        Assert.True(target.Hiding);
-        Assert.False(target.BlockConnection);
+        Assert.Equal(new PassthroughTarget(Hiding: true, BlockConnections: false), target);
     }
 
     [Fact]
     public void ComputeTarget_NewUnblockedConnection_BlocksIt()
     {
         var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            connectionKnown: true, connectionBlocked: false);
+            settingOn: true, driversReady: true, fullscreenSuspended: false, unblockedConnections: true);
 
-        Assert.Equal(new PassthroughTarget(Hiding: true, BlockConnection: true), target);
-    }
-
-    [Fact]
-    public void ComputeTarget_ConnectionAlreadyBlocked_DoesNotBlockAgain()
-    {
-        var target = GamepadPassthroughController.ComputeTarget(
-            settingOn: true, driversReady: true, fullscreenSuspended: false,
-            connectionKnown: true, connectionBlocked: true);
-
-        Assert.False(target.BlockConnection);
+        Assert.Equal(new PassthroughTarget(Hiding: true, BlockConnections: true), target);
     }
 
     [Theory]
@@ -311,8 +358,7 @@ public class PassthroughTargetTests
     public void ComputeTarget_HidingNotWanted_EverythingOff(bool settingOn, bool driversReady, bool fullscreenSuspended)
     {
         var target = GamepadPassthroughController.ComputeTarget(
-            settingOn, driversReady, fullscreenSuspended,
-            connectionKnown: true, connectionBlocked: false);
+            settingOn, driversReady, fullscreenSuspended, unblockedConnections: true);
 
         Assert.Equal(default, target);
     }

@@ -15,13 +15,4 @@ public class PhysicalDeviceIdentityTests
     {
         Assert.Equal(expected, PhysicalDeviceIdentity.IsXInputPlaceholderPath(path));
     }
-
-    [Fact]
-    public void ForXInputSlot_UsesTheSamePlaceholderSdlReports()
-    {
-        var identity = PhysicalDeviceIdentity.ForXInputSlot(2);
-
-        Assert.Equal("XInput#2", identity.InterfacePath);
-        Assert.True(identity.IsValid);
-    }
 }

@@ -98,7 +98,7 @@ namespace ControllerMagic
         private ToggleSwitch? _hidHideToggle;
 
         private const string WarningGlyph = "\uE7BA";
-        private const string ReconnectHint = "Turn your controller off and on to finish hiding it.";
+        private const string ReconnectHint = "Turn your controller off and on to finish hiding it. With several connected, do this for each.";
 
         // The system changes the window asks for, replaceable so tests never reach UAC, schtasks or the drivers.
         internal Func<bool, Task<bool>> SetStartupEnabled { get; set; }

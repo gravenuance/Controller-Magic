@@ -44,7 +44,7 @@ public sealed class PassthroughResourceCheckTests : IDisposable
 
     public void Dispose() => _controller.Shutdown();
 
-    private void Tick() => _controller.Tick(null, 0);
+    private void Tick() => _controller.Tick([]);
 
     [Fact]
     public void ResourceCheck_RunsAtMostEveryHalfSecond()

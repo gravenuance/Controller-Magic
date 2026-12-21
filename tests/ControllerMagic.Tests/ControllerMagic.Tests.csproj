@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- VirtualPad fills in SDL's native structs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- The custom controls (ToggleSwitch, ChipList) are tested without ever creating a window handle. -->
     <UseWindowsForms>true</UseWindowsForms>
 

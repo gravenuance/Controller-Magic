@@ -11,12 +11,7 @@ public class PlayerLightsScheduleTests
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(8);
     private readonly FakeTimeProvider _clock = new();
 
-    private PlayerLightsSchedule NewOpenedSchedule()
-    {
-        var schedule = new PlayerLightsSchedule(_clock);
-        schedule.Restart();
-        return schedule;
-    }
+    private PlayerLightsSchedule NewOpenedSchedule() => new(_clock);
 
     // Polls the same pattern every tick, as the poll loop does, and returns when each send happened.
     private List<TimeSpan> SendTimesOver(PlayerLightsSchedule schedule, TimeSpan duration, byte mask = Full)
@@ -108,18 +103,5 @@ public class PlayerLightsScheduleTests
         _clock.Advance(Tick);
 
         Assert.Equal(PlayerLightsSend.Changed, schedule.Decide(Medium));
-    }
-
-    [Fact]
-    public void Restart_AfterReopen_SendsAgainAndRefreshesForANewWindow()
-    {
-        var schedule = NewOpenedSchedule();
-        SendTimesOver(schedule, TimeSpan.FromSeconds(20));
-
-        schedule.Restart();
-        var sends = SendTimesOver(schedule, TimeSpan.FromSeconds(15));
-
-        Assert.Equal(TimeSpan.Zero, sends[0]);
-        Assert.True(sends.Count >= 5, $"only {sends.Count} sends after the reopen");
     }
 }
