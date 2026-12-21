@@ -10,7 +10,7 @@ public class DriverInstallProtocolTests
     [Fact]
     public void BuildArguments_RoundTripsThroughTryParse()
     {
-        var request = new DriverInstallRequest(DriverKinds.HidHide, Source);
+        var request = new DriverInstallRequest(Source);
 
         var args = DriverInstallProtocol.BuildArguments(request);
 
@@ -20,8 +20,8 @@ public class DriverInstallProtocolTests
     }
 
     [Fact]
-    public void BuildArguments_NoDrivers_Throws() =>
-        Assert.Throws<ArgumentException>(() => DriverInstallProtocol.BuildArguments(new DriverInstallRequest(DriverKinds.None, Source)));
+    public void BuildArguments_RelativeSource_Throws() =>
+        Assert.Throws<ArgumentException>(() => DriverInstallProtocol.BuildArguments(new DriverInstallRequest(@"relative\drivers")));
 
     [Theory]
     [InlineData("--install-drivers", "all", "--source", Source)]

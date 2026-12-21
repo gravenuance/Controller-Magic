@@ -98,20 +98,23 @@ internal sealed class HidHideBridge : IHidHide
         return string.IsNullOrEmpty(instanceId) ? [] : [instanceId];
     }
 
-    // XInput can't map a slot to a device, so every XInput pad is hidden.
+    // XInput can't map a slot to a device, so every physical XInput pad is hidden. IsVirtual keeps
+    // virtual pads that other tools create (DS4Windows and similar, through ViGEmBus) visible:
+    // block-list entries persist and would hide them whenever HidHide cloaking is on, even when
+    // another tool turned it on.
     private static List<string> FindPhysicalXInputInstanceIds()
     {
         var instanceIds = new List<string>();
-        AddDevices(DeviceInterfaceIds.XUsbDevice, _ => true, instanceIds);
-        AddDevices(DeviceInterfaceIds.HidDevice, id => id.Contains("IG_", StringComparison.OrdinalIgnoreCase), instanceIds);
+        AddPhysicalDevices(DeviceInterfaceIds.XUsbDevice, _ => true, instanceIds);
+        AddPhysicalDevices(DeviceInterfaceIds.HidDevice, id => id.Contains("IG_", StringComparison.OrdinalIgnoreCase), instanceIds);
         return instanceIds;
     }
 
-    private static void AddDevices(Guid interfaceGuid, Func<string, bool> include, List<string> instanceIds)
+    private static void AddPhysicalDevices(Guid interfaceGuid, Func<string, bool> include, List<string> instanceIds)
     {
         for (int i = 0; Devcon.FindByInterfaceGuid(interfaceGuid, out PnPDevice device, i); i++)
         {
-            if (include(device.InstanceId))
+            if (include(device.InstanceId) && !device.IsVirtual())
                 instanceIds.Add(device.InstanceId);
         }
     }

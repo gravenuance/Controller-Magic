@@ -42,7 +42,7 @@ public sealed class PassthroughResourceCheckTests : IDisposable
             });
     }
 
-    public void Dispose() => _controller.Dispose();
+    public void Dispose() => _controller.Shutdown();
 
     private void Tick() => _controller.Tick(null, 0);
 

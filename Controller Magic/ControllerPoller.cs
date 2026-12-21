@@ -365,7 +365,7 @@ namespace ControllerMagic
 
         // Loop()'s finally block already uncloaks via _passthrough.Shutdown() by the
         // time Stop() returns - this makes sure that has happened.
-        public void Dispose() => _passthrough.Dispose();
+        public void Dispose() => _passthrough.Shutdown();
 
         // For Settings' "Use HidHide" toggle: whether it should currently be
         // enabled/checked, and a way to tell the poller a fresh install just succeeded.

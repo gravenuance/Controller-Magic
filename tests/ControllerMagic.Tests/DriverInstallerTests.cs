@@ -10,7 +10,7 @@ public class DriverInstallerTests
     [Fact]
     public void ToInstallResult_HidHideSucceeded_ReturnsSuccess()
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, Exit(InstallerStepResult.Succeeded));
+        var result = DriverInstaller.ToInstallResult(Exit(InstallerStepResult.Succeeded));
 
         Assert.Equal(InstallOutcome.Success, result.Outcome);
     }
@@ -18,7 +18,7 @@ public class DriverInstallerTests
     [Fact]
     public void ToInstallResult_HidHideNeedsReboot_ReturnsRebootRequired()
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, Exit(InstallerStepResult.RebootRequired));
+        var result = DriverInstaller.ToInstallResult(Exit(InstallerStepResult.RebootRequired));
 
         Assert.Equal(InstallOutcome.RebootRequired, result.Outcome);
     }
@@ -26,7 +26,7 @@ public class DriverInstallerTests
     [Fact]
     public void ToInstallResult_HidHideFailed_ReturnsInstallFailed()
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, Exit(InstallerStepResult.Failed));
+        var result = DriverInstaller.ToInstallResult(Exit(InstallerStepResult.Failed));
 
         Assert.Equal(InstallOutcome.InstallFailed, result.Outcome);
     }
@@ -34,15 +34,15 @@ public class DriverInstallerTests
     [Fact]
     public void ToInstallResult_HidHideSignatureInvalid_ReturnsSignatureVerificationFailed()
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, Exit(InstallerStepResult.SignatureInvalid));
+        var result = DriverInstaller.ToInstallResult(Exit(InstallerStepResult.SignatureInvalid));
 
         Assert.Equal(InstallOutcome.SignatureVerificationFailed, result.Outcome);
     }
 
     [Fact]
-    public void ToInstallResult_RequestedDriverReportedAsNotRequested_ReturnsInstallFailedRatherThanAssumingSuccess()
+    public void ToInstallResult_HidHideReportedAsNotRequested_ReturnsInstallFailedRatherThanAssumingSuccess()
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, Exit(InstallerStepResult.NotRequested));
+        var result = DriverInstaller.ToInstallResult(Exit(InstallerStepResult.NotRequested));
 
         Assert.Equal(InstallOutcome.InstallFailed, result.Outcome);
     }
@@ -54,7 +54,7 @@ public class DriverInstallerTests
     [InlineData(-532462766)] // An unhandled .NET exception's process exit code.
     public void ToInstallResult_ExitCodeOutsideTheProtocol_ReturnsInstallFailed(int exitCode)
     {
-        var result = DriverInstaller.ToInstallResult(DriverKinds.HidHide, exitCode);
+        var result = DriverInstaller.ToInstallResult(exitCode);
 
         Assert.Equal(InstallOutcome.InstallFailed, result.Outcome);
     }

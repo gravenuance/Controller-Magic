@@ -12,7 +12,7 @@ internal readonly record struct PassthroughTarget(bool Hiding, bool BlockConnect
 // real pad is cloaked (via HidHideBridge) from everything but this app, so only the app's own
 // bindings act on it and Steam's Guide button can't open Big Picture. A fullscreen game suspends
 // this, un-hiding the pad so the game reads it directly.
-internal sealed class GamepadPassthroughController : IDisposable
+internal sealed class GamepadPassthroughController
 {
     private readonly IHidHide _hidHide;
     private readonly TimeProvider _clock;
@@ -368,6 +368,4 @@ internal sealed class GamepadPassthroughController : IDisposable
             AppLog.Default.Warning("GamepadPassthroughController: error during shutdown cleanup", ex);
         }
     }
-
-    public void Dispose() => Shutdown();
 }

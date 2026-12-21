@@ -816,7 +816,7 @@ namespace ControllerMagic
                     return;
                 toggle.Checked = AppSettings.Instance.UseHidHide;
                 if (!_driversCheck.IsFresh)
-                    _ = _operations.RunAsync("checking HidHide drivers", ct => ReconcileHidHideToggleAsync(toggle, ShowStatus, ct), ShowStatus);
+                    _ = _operations.RunAsync("checking the HidHide driver", ct => ReconcileHidHideToggleAsync(toggle, ShowStatus, ct), ShowStatus);
             });
         }
 
@@ -891,8 +891,8 @@ namespace ControllerMagic
             InstallOutcome.Success => string.Empty,
             InstallOutcome.RebootRequired => "Restart your computer to finish setup.",
             InstallOutcome.ElevationDeclined => "Elevation was cancelled.",
-            InstallOutcome.NetworkError => "No network - couldn't download drivers.",
-            InstallOutcome.DiskError => "Couldn't save drivers - check disk space.",
+            InstallOutcome.NetworkError => "No network - couldn't download the driver.",
+            InstallOutcome.DiskError => "Couldn't save the driver - check disk space.",
             InstallOutcome.SignatureVerificationFailed => "Driver signature check failed.",
             InstallOutcome.InstallFailed => "Driver install failed - see log.",
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),

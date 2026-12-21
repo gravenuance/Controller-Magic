@@ -1,12 +1,5 @@
 namespace ControllerMagic;
 
-[Flags]
-internal enum DriverKinds
-{
-    None = 0,
-    HidHide = 1,
-}
-
 internal enum InstallerStepResult
 {
     NotRequested = 0,
@@ -16,7 +9,7 @@ internal enum InstallerStepResult
     Failed = 4,
 }
 
-internal readonly record struct DriverInstallRequest(DriverKinds Drivers, string SourceDirectory);
+internal readonly record struct DriverInstallRequest(string SourceDirectory);
 
 // The contract between the unelevated app and the elevated copy of itself it launches to install
 // drivers: the command line one builds and the other parses, and the exit code carrying each
@@ -34,22 +27,17 @@ internal static class DriverInstallProtocol
     // Well above any real %LocalAppData% path, well below anything that could be abusive.
     private const int MaxSourceDirectoryLength = 1024;
 
-    private static readonly (DriverKinds Drivers, string Token)[] DriverTokens =
-    [
-        (DriverKinds.HidHide, "hidhide"),
-    ];
+    private const string HidHideToken = "hidhide";
 
     public static bool IsInstallCommand(IReadOnlyList<string> args) =>
         args.Count > 0 && string.Equals(args[0], InstallFlag, StringComparison.Ordinal);
 
     public static IReadOnlyList<string> BuildArguments(DriverInstallRequest request)
     {
-        string token = Array.Find(DriverTokens, t => t.Drivers == request.Drivers).Token
-            ?? throw new ArgumentException($"No drivers selected: {request.Drivers}", nameof(request));
         if (!IsAcceptableSourceDirectory(request.SourceDirectory))
             throw new ArgumentException("Source directory must be a normalised absolute path.", nameof(request));
 
-        return [InstallFlag, token, SourceFlag, request.SourceDirectory];
+        return [InstallFlag, HidHideToken, SourceFlag, request.SourceDirectory];
     }
 
     // Exactly the shape BuildArguments produces, nothing else - the elevated side trusts no extras.
@@ -58,14 +46,12 @@ internal static class DriverInstallProtocol
         request = default;
         if (args.Count != 4 ||
             !string.Equals(args[0], InstallFlag, StringComparison.Ordinal) ||
-            !string.Equals(args[2], SourceFlag, StringComparison.Ordinal))
+            !string.Equals(args[1], HidHideToken, StringComparison.Ordinal) ||
+            !string.Equals(args[2], SourceFlag, StringComparison.Ordinal) ||
+            !IsAcceptableSourceDirectory(args[3]))
             return false;
 
-        var match = Array.Find(DriverTokens, t => string.Equals(t.Token, args[1], StringComparison.Ordinal));
-        if (match.Token is null || !IsAcceptableSourceDirectory(args[3]))
-            return false;
-
-        request = new DriverInstallRequest(match.Drivers, args[3]);
+        request = new DriverInstallRequest(args[3]);
         return true;
     }
 

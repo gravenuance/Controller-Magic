@@ -23,8 +23,8 @@ internal readonly record struct InstallResult(InstallOutcome Outcome, string? De
 // prompt, the first time the "Use HidHide" toggle needs it.
 internal static class DriverInstaller
 {
-    // Leftovers of earlier installs: the old cmd-script and the dropped ViGEmBus installer.
-    private static readonly string[] ObsoleteFiles = ["install.cmd", "hidhide.exitcode", "vigem.exitcode", "ViGEmBusSetup.exe", "ViGEmBusSetup.exe.part"];
+    // Leftovers of earlier installs: the old cmd-script and its exit-code files.
+    private static readonly string[] ObsoleteFiles = ["install.cmd", "hidhide.exitcode", "vigem.exitcode"];
 
     // Generous for a few-MB installer on a slow link, while still ending a stalled transfer.
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
@@ -58,7 +58,6 @@ internal static class DriverInstaller
         if (currentStatus.HidHideInstalled)
             return new InstallResult(InstallOutcome.Success);
 
-        const DriverKinds drivers = DriverKinds.HidHide;
         string hidHidePath = Path.Combine(DriversDirectory, DriverPackages.HidHideFileName);
 
         progress?.Report("Downloading...");
@@ -85,7 +84,7 @@ internal static class DriverInstaller
         }
 
         progress?.Report("Installing (approve the prompt)...");
-        return await RunElevatedInstallAsync(drivers, ct).ConfigureAwait(false);
+        return await RunElevatedInstallAsync(ct).ConfigureAwait(false);
     }
 
     // HidHide ships its own setup-provider specifically so callers don't have to hardcode a
@@ -188,7 +187,7 @@ internal static class DriverInstaller
 
     // The app relaunches itself elevated, and that copy re-verifies and runs the installer from an
     // admin-only directory (see ElevatedDriverInstall).
-    private static async Task<InstallResult> RunElevatedInstallAsync(DriverKinds drivers, CancellationToken ct)
+    private static async Task<InstallResult> RunElevatedInstallAsync(CancellationToken ct)
     {
         var psi = new ProcessStartInfo(Application.ExecutablePath)
         {
@@ -196,7 +195,7 @@ internal static class DriverInstaller
             Verb = "runas",
             WindowStyle = ProcessWindowStyle.Hidden,
         };
-        foreach (string arg in DriverInstallProtocol.BuildArguments(new DriverInstallRequest(drivers, DriversDirectory)))
+        foreach (string arg in DriverInstallProtocol.BuildArguments(new DriverInstallRequest(DriversDirectory)))
             psi.ArgumentList.Add(arg);
 
         try
@@ -206,7 +205,7 @@ internal static class DriverInstaller
                 return new InstallResult(InstallOutcome.InstallFailed, "Could not start the installer.");
 
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
-            return ToInstallResult(drivers, proc.ExitCode);
+            return ToInstallResult(proc.ExitCode);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -220,18 +219,15 @@ internal static class DriverInstaller
         }
     }
 
-    // A requested driver the helper reports as not requested means it misbehaved, so that's a
-    // failure rather than an assumed success.
-    internal static InstallResult ToInstallResult(DriverKinds requested, int exitCode)
+    // HidHide is always requested, so the helper reporting it as not requested means it misbehaved:
+    // that's a failure rather than an assumed success.
+    internal static InstallResult ToInstallResult(int exitCode)
     {
         if (!DriverInstallProtocol.TryDecodeExitCode(exitCode, out var hidHide))
         {
             AppLog.Default.Warning($"DriverInstaller: elevated installer exited with unexpected code {exitCode}.");
             return new InstallResult(InstallOutcome.InstallFailed, $"Installer exit code: {exitCode}");
         }
-
-        if (!requested.HasFlag(DriverKinds.HidHide))
-            return new InstallResult(InstallOutcome.Success);
 
         return hidHide switch
         {

@@ -37,17 +37,10 @@ internal static class ElevatedDriverInstall
 
     private static int Install(DriverInstallRequest request)
     {
-        bool wantHidHide = request.Drivers.HasFlag(DriverKinds.HidHide);
-
         if (!IsElevated() || !PrepareStagingDirectory(out string stagingDirectory))
-        {
-            return DriverInstallProtocol.EncodeExitCode(
-                wantHidHide ? InstallerStepResult.Failed : InstallerStepResult.NotRequested);
-        }
+            return DriverInstallProtocol.EncodeExitCode(InstallerStepResult.Failed);
 
-        var hidHide = wantHidHide
-            ? InstallOne(request.SourceDirectory, stagingDirectory, DriverPackages.HidHideFileName)
-            : InstallerStepResult.NotRequested;
+        var hidHide = InstallOne(request.SourceDirectory, stagingDirectory, DriverPackages.HidHideFileName);
 
         return DriverInstallProtocol.EncodeExitCode(hidHide);
     }
