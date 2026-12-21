@@ -656,9 +656,13 @@ namespace ControllerMagic
             sdlPadReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
 
             int virtualPadSlots = _passthrough.VirtualPadXInputSlots;
-            PadSource source = _xinput.TryReadAny(out var pad, virtualPadSlots) ? PadSource.XInput
-                : sdlPadReader.TryGetLatest(out pad) ? PadSource.Sdl
-                : PadSource.None;
+            var thresholds = new IdleThresholds(StickDeadZone, ScrollDeadZone);
+            bool gotXInput = _xinput.TryReadAny(out var xinputPad, virtualPadSlots);
+            bool gotSdl = sdlPadReader.TryGetLatest(out var sdlPad);
+            PadSource source = _sourceSelector.Choose(
+                gotXInput, gotXInput && IdlePowerOff.IsActive(xinputPad, thresholds),
+                gotSdl, gotSdl && IdlePowerOff.IsActive(sdlPad, thresholds));
+            var pad = source == PadSource.XInput ? xinputPad : sdlPad;
             bool gotPad = source != PadSource.None;
 
             IsControllerConnected = gotPad;
@@ -678,7 +682,7 @@ namespace ControllerMagic
             }
 
             _padPresent = gotPad;
-            bool padInUse = gotPad && IdlePowerOff.IsActive(pad, new IdleThresholds(StickDeadZone, ScrollDeadZone));
+            bool padInUse = gotPad && IdlePowerOff.IsActive(pad, thresholds);
 
             // A game reads the virtual pad with its own timing, so it gets the buttons unfiltered.
             var forwarded = pad;
@@ -850,6 +854,7 @@ namespace ControllerMagic
         private int _lastStatusSlot = -1;
 
         private readonly PadConnectionTracker _connection = new();
+        private readonly PadSourceSelector _sourceSelector = new();
 
         // One line per input-source change, so a log shows which pad (or which XInput slot,
         // against the virtual pad's excluded slots) took over when input stops.
