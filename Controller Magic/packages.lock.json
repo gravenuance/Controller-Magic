@@ -36,12 +36,6 @@
         "resolved": "2026.1217.0",
         "contentHash": "ogZgfnezomG3iKdpsnxAqZIEWON7PHo1/KQiEjjkA0Ko0Y5/xvtUF5T9oW/TbVrQ8iZotsMJfiWWFHUo7R10XA=="
       },
-      "Vortice.XInput": {
-        "type": "Direct",
-        "requested": "[3.8.3, )",
-        "resolved": "3.8.3",
-        "contentHash": "ViuQjqlwaOvqPhmbFqnXDf4ItM7jvPFLLqtmtCP37aWwvyxQa7xuYeWQs2Oi5IEfUxfb6JZj5IRwGjxERRIoaA=="
-      },
       "Nefarius.Vicius.Abstractions": {
         "type": "Transitive",
         "resolved": "1.8.1",

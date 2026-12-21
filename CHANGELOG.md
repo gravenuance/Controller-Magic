@@ -19,9 +19,16 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   neutral). They get the real controller back when you turn "Use HidHide" off.
 - If you installed ViGEmBus only for Controller Magic, you can uninstall it from Windows'
   installed apps.
-- The app now reads PlayStation, Nintendo and other non-Xbox controllers through SDL3 instead of
-  SDL2. No change is expected: the touchpad, lightbar, player lights, battery, Bluetooth range
-  guard and idle power-off work as before.
+- The app now reads every controller through SDL3. PlayStation, Nintendo and other non-Xbox
+  controllers used SDL2, and Xbox controllers used XInput. No change is expected: the touchpad,
+  lightbar, player lights, battery, Bluetooth range guard and idle power-off work as before.
+- Settings' status row names the controller in use, for example "Connected: DualSense Wireless
+  Controller", instead of how the app reads it.
+
+### Fixed
+- With two controllers of the same kind connected (two Xbox pads, or a PlayStation and a Nintendo
+  pad), pressing a button on the other one now switches to it. Before, only the first one worked
+  until it was disconnected.
 
 ## [1.15.1] - 2026-12-21
 

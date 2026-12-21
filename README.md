@@ -1,7 +1,7 @@
 # Controller Magic
 
 If you know Controller Companion, you'll be familiar with what this does.
-It turns an Xbox (or any XInput/SDL-recognized) controller into a mouse, keyboard, and media
+It turns an Xbox, PlayStation, Nintendo (or any other SDL-recognized) controller into a mouse, keyboard, and media
 remote outside of fullscreen games — a background tray app, not a window you keep open.
 
 ![UI](/eg.png)

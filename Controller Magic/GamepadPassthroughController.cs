@@ -8,7 +8,7 @@ internal enum PassthroughNotice
 
 internal readonly record struct PassthroughTarget(bool Hiding, bool BlockConnection);
 
-// Sits alongside ControllerPoller's existing read path (XInput/SDL -> PadState): while active, the
+// Sits alongside ControllerPoller's existing read path (SDL -> PadState): while active, the
 // real pad is cloaked (via HidHideBridge) from everything but this app, so only the app's own
 // bindings act on it and Steam's Guide button can't open Big Picture. A fullscreen game suspends
 // this, un-hiding the pad so the game reads it directly.

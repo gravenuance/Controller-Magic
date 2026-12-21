@@ -85,6 +85,27 @@ public class ControllerPollerPauseTests
     }
 
     [Fact]
+    public void TrackConnection_NamesThePadInUse_AndAgainAfterAPause()
+    {
+        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        var dualSense = new PadConnection("DualSense", Identity: null, Serial: 1);
+
+        poller.TrackConnection(dualSense);
+        Assert.Equal("Connected: DualSense", poller.ControllerStatusText);
+
+        poller.TrackConnection(new PadConnection("Xbox", Identity: null, Serial: 2));
+        Assert.Equal("Connected: Xbox", poller.ControllerStatusText);
+
+        poller.TrackConnection(dualSense);
+        poller.StandDownForPause();
+        poller.TrackConnection(dualSense);
+        Assert.Equal("Connected: DualSense", poller.ControllerStatusText);
+
+        poller.TrackConnection(null);
+        Assert.Equal("No controller detected", poller.ControllerStatusText);
+    }
+
+    [Fact]
     public void StandDownForPause_ClickHeldOnA_IsReleased()
     {
         var desktop = new FakeDesktopInput();

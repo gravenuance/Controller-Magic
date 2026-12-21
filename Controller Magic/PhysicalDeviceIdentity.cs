@@ -14,8 +14,6 @@ internal readonly record struct PhysicalDeviceIdentity(string InterfacePath, ush
 
     public bool IsValid => !string.IsNullOrEmpty(InterfacePath);
 
-    public static PhysicalDeviceIdentity ForXInputSlot(int slot) => new($"{XInputPlaceholderPrefix}{slot}", 0, 0);
-
     public static bool IsXInputPlaceholderPath(string? path) =>
         path != null && path.StartsWith(XInputPlaceholderPrefix, StringComparison.Ordinal);
 }

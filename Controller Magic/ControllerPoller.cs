@@ -259,7 +259,6 @@ namespace ControllerMagic
         }
 
         private readonly InputEmulator _input;
-        private readonly XInputPadReader _xinput = new(TimeProvider.System);
         private readonly IdlePowerOff _idlePowerOff = new(TimeProvider.System, new BluetoothPowerOff());
         private readonly TaskbarClickFollower _taskbarFollower = new(TimeProvider.System, new Win32DesktopWindows());
         private readonly SoundOutputCycler _soundOutputs = new(new CoreAudioSoundOutputs());
@@ -646,25 +645,17 @@ namespace ControllerMagic
                 return FullscreenPollIntervalMs;
             }
 
-            // Keeps SDL's device state (event queue drained, a newly available controller
-            // opened) current every tick, independent of which source ends up supplying the
-            // frame below - see the comment on PumpEvents() for why that independence matters.
             sdlPadReader.PumpEvents();
             sdlPadReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
 
             var thresholds = new IdleThresholds(StickDeadZone, ScrollDeadZone);
-            bool gotXInput = _xinput.TryReadAny(out var xinputPad);
-            bool gotSdl = sdlPadReader.TryGetLatest(out var sdlPad);
-            PadSource source = _sourceSelector.Choose(gotXInput ? xinputPad : null, gotSdl ? sdlPad : null);
-            var pad = source == PadSource.XInput ? xinputPad : sdlPad;
-            bool gotPad = source != PadSource.None;
+            bool gotPad = sdlPadReader.TryGetLatest(out var pad);
 
             IsControllerConnected = gotPad;
-            UpdateStatusText(source);
-            if (_connection.Observe(source, _xinput.LastSlot, sdlPadReader.CurrentDeviceIdentity, sdlPadReader.ConnectionSerial))
-                LogSourceChange(source);
+            TrackConnection(sdlPadReader.ActiveConnection);
 
-            ObserveIdle(source, pad, sdlPadReader.BluetoothAddress);
+            if (gotPad)
+                _idlePowerOff.Observe(pad, sdlPadReader.BluetoothAddress, thresholds, TimeSpan.FromMinutes(AppSettings.Instance.ControllerIdleOffMinutes));
 
             // A pad that arrives while a game is fullscreen must be left to the game from its first tick.
             if (gotPad && !_padPresent && FullscreenHelper.IsBlockedFullscreen())
@@ -679,8 +670,7 @@ namespace ControllerMagic
             bool padInUse = gotPad && IdlePowerOff.IsActive(pad, thresholds);
 
             // Input that resumes after a dropout must not replay held buttons as fresh presses.
-            bool reportsStopped = source == PadSource.Sdl && sdlPadReader.ReportsStopped;
-            if (gotPad && !reportsStopped)
+            if (gotPad && !sdlPadReader.ReportsStopped)
             {
                 pad.Buttons = FilterButtons(pad.Buttons);
 
@@ -705,7 +695,7 @@ namespace ControllerMagic
             if ((gotPad || _taskbarFollower.IsArmed) && AppSettings.Instance.TaskbarAppsFollowCursor)
                 _taskbarFollower.Tick();
 
-            _passthrough.Tick(_connection.Identity, _connection.Serial);
+            TickPassthrough();
             return NextPollInterval(gotPad, padInUse);
         }
 
@@ -720,22 +710,6 @@ namespace ControllerMagic
             // A resting pad polls slowly too: the first input after a rest waits at most one
             // resting tick, then the rate is fast again.
             return _pollRate.Next(padInUse, Environment.TickCount64);
-        }
-
-        // Only SDL pads can be switched off; an Xbox pad, or none, starts the wait over.
-        private void ObserveIdle(PadSource source, PadState pad, ulong? bluetoothAddress)
-        {
-            if (source != PadSource.Sdl)
-            {
-                _idlePowerOff.Reset();
-                return;
-            }
-
-            _idlePowerOff.Observe(
-                pad,
-                bluetoothAddress,
-                new IdleThresholds(StickDeadZone, ScrollDeadZone),
-                TimeSpan.FromMinutes(AppSettings.Instance.ControllerIdleOffMinutes));
         }
 
         private readonly RepeatingFaultThrottle _tickFaults = new(TimeProvider.System);
@@ -771,8 +745,10 @@ namespace ControllerMagic
             PauseInput();
 
             _passthrough.SetFullscreenSuspended(true);
-            _passthrough.Tick(_connection.Identity, _connection.Serial);
+            TickPassthrough();
         }
+
+        private void TickPassthrough() => _passthrough.Tick(_connection?.Identity, _connection?.Serial ?? 0);
 
         // Null while running; when paused, the wait before the next tick, with everything stood down.
         internal int? StandDownIfPaused()
@@ -798,7 +774,7 @@ namespace ControllerMagic
             _padPresent = false;
             IsControllerConnected = false;
             ControllerStatusText = "Paused";
-            _lastStatusSource = null;
+            _statusTextStale = true;
             StandDownForFullscreen();
         }
 
@@ -837,47 +813,36 @@ namespace ControllerMagic
             _input.SetLeftButtonState(false);
         }
 
-        // Interpolating ControllerStatusText fresh every tick (the loop runs at ~125Hz) allocated a
-        // new string every 8ms for as long as a controller stayed connected; recomputing it only
-        // when the underlying state actually changes turns that into an allocation on
-        // connect/disconnect/slot-change instead.
-        private PadSource? _lastStatusSource;
-        private int _lastStatusSlot = -1;
+        private PadConnection? _connection;
+        private bool _statusTextStale;
 
-        private readonly PadConnectionTracker _connection = new();
-        private readonly PadSourceSelector _sourceSelector = new(TimeProvider.System);
-
-        // One line per input-source change, so a log shows which pad (or which XInput slot) took
-        // over when input stops.
-        private void LogSourceChange(PadSource source)
+        // Runs every tick, but does its work (and allocates) only when a pad connects, leaves or
+        // takes over, or after a pause.
+        internal void TrackConnection(PadConnection? connection)
         {
-            string pad = source switch
+            if (connection != _connection)
             {
-                PadSource.XInput => $"XInput slot {_xinput.LastSlot}",
-                PadSource.Sdl => _connection.Identity is { } id ? $"SDL {id.VendorId:X4}:{id.ProductId:X4}" : "SDL (no device identity)",
-                PadSource.None => "no pad",
-                _ => throw new InvalidOperationException($"Unknown pad source {source}"),
-            };
-            AppLog.Default.Info($"ControllerPoller: input source {pad}");
-        }
+                _connection = connection;
+                _statusTextStale = true;
+                // An idle wait belongs to one pad, never to the one that takes over from it.
+                _idlePowerOff.Reset();
+                // Lets a log show which pad took over when input stops.
+                AppLog.Default.Info($"ControllerPoller: input source {Describe(connection)}");
+            }
 
-        private void UpdateStatusText(PadSource source)
-        {
-            int slot = source == PadSource.XInput ? _xinput.LastSlot : -1;
-
-            if (source == _lastStatusSource && slot == _lastStatusSlot)
+            if (!_statusTextStale)
                 return;
 
-            _lastStatusSource = source;
-            _lastStatusSlot = slot;
-
-            ControllerStatusText = source switch
-            {
-                PadSource.XInput => $"XInput controller · slot {slot}",
-                PadSource.Sdl => "Controller connected (SDL)",
-                _ => "No controller detected"
-            };
+            _statusTextStale = false;
+            ControllerStatusText = connection is null ? "No controller detected" : $"Connected: {connection.Name}";
         }
+
+        private static string Describe(PadConnection? connection) => connection switch
+        {
+            null => "no pad",
+            { Identity: { } id } => $"{connection.Name} {id.VendorId:X4}:{id.ProductId:X4}",
+            _ => $"{connection.Name} (no device identity)",
+        };
 
         // Some pads (PS4/PS5 over Bluetooth especially, or when routed through a virtual XInput
         // layer like Steam's controller support) can report a single-tick flicker on the D-pad or
