@@ -462,6 +462,6 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     {
         CloseController();
         if (_initialized)
-            SDL_Quit();
+            SDL_Quit(); // This reader is the process's only SDL user, one at a time.
     }
 }
