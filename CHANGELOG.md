@@ -19,6 +19,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   neutral). They get the real controller back when you turn "Use HidHide" off.
 - If you installed ViGEmBus only for Controller Magic, you can uninstall it from Windows'
   installed apps.
+- The app now reads PlayStation, Nintendo and other non-Xbox controllers through SDL3 instead of
+  SDL2. No change is expected: the touchpad, lightbar, player lights, battery, Bluetooth range
+  guard and idle power-off work as before.
 
 ## [1.15.1] - 2026-12-21
 

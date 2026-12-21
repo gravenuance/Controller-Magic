@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 // before System32 - and since this app ships as a self-contained single-file exe that people may
 // run from anywhere (a Downloads folder, a shared drive), a same-named malicious DLL planted
 // alongside it would load instead of the real one. This only affects P/Invokes declared in this
-// assembly; SDL2-CS's own P/Invokes to its bundled native SDL2.dll are unaffected.
+// assembly; SDL3-CS's own P/Invokes to its bundled native SDL3.dll are unaffected.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace ControllerMagic

@@ -30,11 +30,11 @@
         "resolved": "11.6.2",
         "contentHash": "C0CfVivVJjyEr/m/z2QXuzPnChVwFLqd+5kM+cE4gkM5ukF+QI30IPrep88wSPeYaeQL3LB/RG5PFGOxVsdHNg=="
       },
-      "ppy.SDL2-CS": {
+      "ppy.SDL3-CS": {
         "type": "Direct",
-        "requested": "[1.0.741-alpha, )",
-        "resolved": "1.0.741-alpha",
-        "contentHash": "6mjubcZCHcYRog2nit9gmcQss7hTprnAvfR9U3UmCcEi1KoNyzKDuI862mNae0dmgLPviSubywG08e54jT52Lg=="
+        "requested": "[2026.1217.0, )",
+        "resolved": "2026.1217.0",
+        "contentHash": "ogZgfnezomG3iKdpsnxAqZIEWON7PHo1/KQiEjjkA0Ko0Y5/xvtUF5T9oW/TbVrQ8iZotsMJfiWWFHUo7R10XA=="
       },
       "Vortice.XInput": {
         "type": "Direct",
@@ -53,11 +53,11 @@
       }
     },
     "net11.0-windows7.0/win-x64": {
-      "ppy.SDL2-CS": {
+      "ppy.SDL3-CS": {
         "type": "Direct",
-        "requested": "[1.0.741-alpha, )",
-        "resolved": "1.0.741-alpha",
-        "contentHash": "6mjubcZCHcYRog2nit9gmcQss7hTprnAvfR9U3UmCcEi1KoNyzKDuI862mNae0dmgLPviSubywG08e54jT52Lg=="
+        "requested": "[2026.1217.0, )",
+        "resolved": "2026.1217.0",
+        "contentHash": "ogZgfnezomG3iKdpsnxAqZIEWON7PHo1/KQiEjjkA0Ko0Y5/xvtUF5T9oW/TbVrQ8iZotsMJfiWWFHUo7R10XA=="
       }
     }
   }
