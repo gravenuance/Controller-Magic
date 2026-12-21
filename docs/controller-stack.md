@@ -10,18 +10,20 @@ What is lost: windowed games, games that aren't in the foreground, and fullscree
 
 HidHide stays for the desktop. It hides the pad so the app's own bindings are the only thing acting on it, and so Steam's Guide button doesn't open Big Picture (ADR 0003). The user chose this on 2026-12-21.
 
-What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, the ViGEm parts of the elevated install (`DriverInstallProtocol`'s `Vigem` kind, arguments and exit-code bits, `ElevatedDriverInstall`, `DriverPackages`), the Settings driver check, `HidHideBridge`'s `IsVirtual` filter, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad.
+What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, the ViGEm parts of the elevated install (`DriverInstallProtocol`'s `Vigem` kind, arguments and exit-code bits, `ElevatedDriverInstall`, `DriverPackages`), the Settings driver check, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad. The `IsVirtual` filter stays, so virtual pads that other tools create are never put on the block list.
 
 ## Decision 2: the app's own HidHide wrapper
 
-The app uses six members of `HidHideControlService`: `IsInstalled`, `IsActive`, `ApplicationPaths`, `AddApplicationPath`, `BlockedInstanceIds` and `AddBlockedInstanceId`. A wrapper opens the HidHide control device and sends it the IOCTLs that get and set the allow list, the block list and the active flag. That's about 100 lines and no package, and the app still reads the current state before changing it, as it does now. The user had no preference between the options, so this takes the recommended one.
+The app used six members of `HidHideControlService`: `IsInstalled`, `IsActive`, `ApplicationPaths`, `AddApplicationPath`, `BlockedInstanceIds` and `AddBlockedInstanceId`. A wrapper opens the HidHide control device and sends it the IOCTLs that get and set the allow list, the block list and the active flag. That's about 100 lines and no package, and the app still reads the current state before changing it, as it does now. The user had no preference between the options, so this takes the recommended one.
 
 The options not taken:
 
 - **Running HidHideCLI**, as DualPad does (`--app-reg`, `--dev-hide`, `--cloak-on`). It needs no P/Invoke, but it starts a process for every change and depends on finding the CLI's install path. Reading the current state means parsing the CLI's text output.
 - **Keeping the package and using only its control service.** That drops the two JSON packages, but `Nefarius.Utilities.DeviceManagement` and `Nefarius.Vicius.Abstractions` stay, because the HidHide package depends on them itself.
 
-Installing HidHide currently asks Nefarius's update server for the latest release (`DriverInstaller.cs:122-129`). Without the package, the installer uses a pinned release URL checked against the same Authenticode signer, the way ViGEmBus is installed today (`DriverInstaller.cs:31`). The cost is bumping that URL by hand when HidHide releases.
+The wrapper is `HidHideControlDevice.cs` (the control device), `MultiString.cs` (the driver's list format) and `DeviceTree.cs` (the CfgMgr32 lookups). The driver replaces a list whole, so `HidHideBridge` always writes back every entry it read plus its own.
+
+Installing HidHide used to ask Nefarius's update server for the latest release. The installer now uses a pinned release URL (`DriverPackages.HidHideUrl`), checked against the same Authenticode signer. The cost is bumping that URL by hand when HidHide releases.
 
 ## Per dependency
 
@@ -31,7 +33,7 @@ Installing HidHide currently asks Nefarius's update server for the latest releas
 | Vortice.XInput | 3.8.3 | MIT | Reads Xbox pads through XInput | **Drop**: SDL3 reads Xbox pads, wired and wireless |
 | Nefarius.ViGEm.Client | 1.21.256 | MIT | Drives the virtual Xbox 360 pad | **Drop** (decision 1) |
 | Nefarius.Drivers.HidHide | 3.5.1 | MIT | Hides the real pad and downloads the HidHide installer (`HidHideSetupProvider`) | **Replace** with the app's own wrapper (decision 2) |
-| Nefarius.Utilities.DeviceManagement | 6.2.0 | MIT | Two calls: interface path to instance ID, and enumerating devices by interface GUID (`HidHideBridge.cs:97,113`) | **Replace** with two CfgMgr32 P/Invokes |
+| Nefarius.Utilities.DeviceManagement | 6.2.0 | MIT | Two calls: interface path to instance ID, and enumerating devices by interface GUID | **Replace** with two CfgMgr32 P/Invokes |
 | NJsonSchema.Annotations | 11.6.2 | MIT | Nothing directly: present only so `HidHideSetupProvider`'s response can be deserialized | **Drop** with the setup provider |
 | Newtonsoft.Json | 13.0.4 | MIT | Same as above | **Drop** with the setup provider |
 

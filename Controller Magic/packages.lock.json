@@ -2,48 +2,11 @@
   "version": 1,
   "dependencies": {
     "net11.0-windows7.0": {
-      "Nefarius.Drivers.HidHide": {
-        "type": "Direct",
-        "requested": "[3.5.1, )",
-        "resolved": "3.5.1",
-        "contentHash": "Nhj/gSGtjaU5Gq0qQha83LhxIgT7rHG1czs5ffU5EAP1Qnahur2nMMMSak/jOMjnA2UTcm4MmsOMst0uBr/2Rg==",
-        "dependencies": {
-          "Nefarius.Utilities.DeviceManagement": "6.2.0",
-          "Nefarius.Vicius.Abstractions": "1.8.1"
-        }
-      },
-      "Nefarius.Utilities.DeviceManagement": {
-        "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "06/Em1D1rJg4QOJv2RYNf6wofgK0sDeLC5shDE2JSQX4he03PBOiN0j6q7zWwKPSVl/zgMdDbrV8Pz5ri/UlUg=="
-      },
-      "Newtonsoft.Json": {
-        "type": "Direct",
-        "requested": "[13.0.4, )",
-        "resolved": "13.0.4",
-        "contentHash": "pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A=="
-      },
-      "NJsonSchema.Annotations": {
-        "type": "Direct",
-        "requested": "[11.6.2, )",
-        "resolved": "11.6.2",
-        "contentHash": "C0CfVivVJjyEr/m/z2QXuzPnChVwFLqd+5kM+cE4gkM5ukF+QI30IPrep88wSPeYaeQL3LB/RG5PFGOxVsdHNg=="
-      },
       "ppy.SDL3-CS": {
         "type": "Direct",
         "requested": "[2026.1217.0, )",
         "resolved": "2026.1217.0",
         "contentHash": "ogZgfnezomG3iKdpsnxAqZIEWON7PHo1/KQiEjjkA0Ko0Y5/xvtUF5T9oW/TbVrQ8iZotsMJfiWWFHUo7R10XA=="
-      },
-      "Nefarius.Vicius.Abstractions": {
-        "type": "Transitive",
-        "resolved": "1.8.1",
-        "contentHash": "3SigWfcHtfQsdAUv1Bz7ZTYv695LwKFFAeLSv3ofL1SAnOyYc6SX46jfUWVxbamoU+H+zsvfxHfn0GR+4cQDAg==",
-        "dependencies": {
-          "NJsonSchema.Annotations": "11.6.1",
-          "Newtonsoft.Json": "13.0.3"
-        }
       }
     },
     "net11.0-windows7.0/win-x64": {

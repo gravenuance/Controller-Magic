@@ -61,6 +61,18 @@ public sealed class FinalPathTests : IDisposable
         Assert.Equal(real, FinalPath.TryResolve(throughJunction), ignoreCase: true);
     }
 
+    // HidHide matches programs by this form, so the link's own path would never match.
+    [Fact]
+    public void TryResolveDevicePath_PathThroughAJunction_IsTheTargetsPathOnItsDevice()
+    {
+        var (real, throughJunction) = ExeBehindAJunction();
+
+        string? devicePath = FinalPath.TryResolveDevicePath(throughJunction);
+
+        Assert.StartsWith(@"\Device\", devicePath, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(real[Path.GetPathRoot(real)!.Length..], devicePath, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void TryResolve_MissingFile_IsNull() =>
         Assert.Null(FinalPath.TryResolve(Path.Combine(_root.FullName, "missing.exe")));
