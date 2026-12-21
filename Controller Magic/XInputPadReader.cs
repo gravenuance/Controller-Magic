@@ -51,12 +51,12 @@ internal sealed class XInputPadReader
     {
         pad = default;
 
-        if (!IsExcluded(_lastSlot, excludedSlots) && TryProbe(_lastSlot, out pad))
+        if (!HasSlot(excludedSlots, _lastSlot) && TryProbe(_lastSlot, out pad))
             return true;
 
         for (int i = 0; i < SlotCount; i++)
         {
-            if (i == _lastSlot || IsExcluded(i, excludedSlots))
+            if (i == _lastSlot || HasSlot(excludedSlots, i))
                 continue;
 
             if (TryProbe(i, out pad))
@@ -85,11 +85,14 @@ internal sealed class XInputPadReader
     // A bit-per-slot mask for the log, e.g. "1, 2, 3" or "none".
     public static string FormatSlots(int slots)
     {
-        var listed = Enumerable.Range(0, SlotCount).Where(slot => IsExcluded(slot, slots));
-        return slots == 0 ? "none" : string.Join(", ", listed);
+        if (slots == 0)
+            return "none";
+
+        return string.Join(", ", Enumerable.Range(0, SlotCount).Where(slot => HasSlot(slots, slot)));
     }
 
-    private static bool IsExcluded(int slot, int excludedSlots) => (excludedSlots & (1 << slot)) != 0;
+    // Whether a bit-per-slot mask includes the slot.
+    public static bool HasSlot(int slots, int slot) => (slots & (1 << slot)) != 0;
 
     private bool TryProbe(int slot, out PadState pad)
     {

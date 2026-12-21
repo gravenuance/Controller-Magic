@@ -18,8 +18,7 @@ internal sealed class PadSourceSelector
             (true, true) => _current switch
             {
                 PadSource.XInput => sdlActive && !xinputActive ? PadSource.Sdl : PadSource.XInput,
-                PadSource.Sdl => xinputActive && !sdlActive ? PadSource.XInput : PadSource.Sdl,
-                PadSource.None => xinputActive && !sdlActive ? PadSource.XInput : PadSource.Sdl,
+                PadSource.Sdl or PadSource.None => xinputActive && !sdlActive ? PadSource.XInput : PadSource.Sdl,
                 _ => throw new InvalidOperationException($"Unknown pad source {_current}"),
             },
         };

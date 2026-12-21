@@ -668,7 +668,7 @@ namespace ControllerMagic
             IsControllerConnected = gotPad;
             UpdateStatusText(source);
             if (_connection.Observe(source, _xinput.LastSlot, sdlPadReader.CurrentDeviceIdentity, sdlPadReader.ConnectionSerial))
-                LogSourceChange(source, sdlPadReader.CurrentDeviceIdentity, virtualPadSlots);
+                LogSourceChange(source, virtualPadSlots);
 
             ObserveIdle(source, pad, sdlPadReader.BluetoothAddress);
 
@@ -858,12 +858,12 @@ namespace ControllerMagic
 
         // One line per input-source change, so a log shows which pad (or which XInput slot,
         // against the virtual pad's excluded slots) took over when input stops.
-        private void LogSourceChange(PadSource source, PhysicalDeviceIdentity? sdlIdentity, int virtualPadSlots)
+        private void LogSourceChange(PadSource source, int virtualPadSlots)
         {
             string pad = source switch
             {
                 PadSource.XInput => $"XInput slot {_xinput.LastSlot}",
-                PadSource.Sdl => sdlIdentity is { } id ? $"SDL {id.VendorId:X4}:{id.ProductId:X4}" : "SDL (no device identity)",
+                PadSource.Sdl => _connection.Identity is { } id ? $"SDL {id.VendorId:X4}:{id.ProductId:X4}" : "SDL (no device identity)",
                 PadSource.None => "no pad",
                 _ => throw new InvalidOperationException($"Unknown pad source {source}"),
             };

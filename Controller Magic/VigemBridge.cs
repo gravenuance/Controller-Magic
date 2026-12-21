@@ -101,7 +101,7 @@ internal sealed class VigemBridge : IVirtualPad
             return;
 
         string inUse = XInputPadReader.FormatSlots(_slotsInUseBeforeConnect);
-        if ((_slotsInUseBeforeConnect & (1 << reported)) != 0)
+        if (XInputPadReader.HasSlot(_slotsInUseBeforeConnect, reported))
         {
             _userIndexRejected = true;
             AppLog.Default.Warning($"VigemBridge: ViGEm reports XInput slot {reported} for the virtual pad, but a pad held it before connecting (slots in use: {inUse}); excluding every slot that was free instead");
