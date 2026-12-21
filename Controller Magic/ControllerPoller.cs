@@ -655,14 +655,16 @@ namespace ControllerMagic
             sdlPadReader.PumpEvents();
             sdlPadReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
 
-            PadSource source = _xinput.TryReadAny(out var pad, _passthrough.VirtualPadXInputSlots) ? PadSource.XInput
+            int virtualPadSlots = _passthrough.VirtualPadXInputSlots;
+            PadSource source = _xinput.TryReadAny(out var pad, virtualPadSlots) ? PadSource.XInput
                 : sdlPadReader.TryGetLatest(out pad) ? PadSource.Sdl
                 : PadSource.None;
             bool gotPad = source != PadSource.None;
 
             IsControllerConnected = gotPad;
             UpdateStatusText(source);
-            _connection.Observe(source, _xinput.LastSlot, sdlPadReader.CurrentDeviceIdentity, sdlPadReader.ConnectionSerial);
+            if (_connection.Observe(source, _xinput.LastSlot, sdlPadReader.CurrentDeviceIdentity, sdlPadReader.ConnectionSerial))
+                LogSourceChange(source, sdlPadReader.CurrentDeviceIdentity, virtualPadSlots);
 
             ObserveIdle(source, pad, sdlPadReader.BluetoothAddress);
 
@@ -848,6 +850,20 @@ namespace ControllerMagic
         private int _lastStatusSlot = -1;
 
         private readonly PadConnectionTracker _connection = new();
+
+        // One line per input-source change, so a log shows which pad (or which XInput slot,
+        // against the virtual pad's excluded slots) took over when input stops.
+        private void LogSourceChange(PadSource source, PhysicalDeviceIdentity? sdlIdentity, int virtualPadSlots)
+        {
+            string pad = source switch
+            {
+                PadSource.XInput => $"XInput slot {_xinput.LastSlot}",
+                PadSource.Sdl => sdlIdentity is { } id ? $"SDL {id.VendorId:X4}:{id.ProductId:X4}" : "SDL (no device identity)",
+                PadSource.None => "no pad",
+                _ => throw new InvalidOperationException($"Unknown pad source {source}"),
+            };
+            AppLog.Default.Info($"ControllerPoller: input source {pad}; virtual pad's excluded XInput slots: {XInputPadReader.FormatSlots(virtualPadSlots)}");
+        }
 
         private void UpdateStatusText(PadSource source)
         {

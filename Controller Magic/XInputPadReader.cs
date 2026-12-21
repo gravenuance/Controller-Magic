@@ -82,6 +82,13 @@ internal sealed class XInputPadReader
         return slots;
     }
 
+    // A bit-per-slot mask for the log, e.g. "1, 2, 3" or "none".
+    public static string FormatSlots(int slots)
+    {
+        var listed = Enumerable.Range(0, SlotCount).Where(slot => IsExcluded(slot, slots));
+        return slots == 0 ? "none" : string.Join(", ", listed);
+    }
+
     private static bool IsExcluded(int slot, int excludedSlots) => (excludedSlots & (1 << slot)) != 0;
 
     private bool TryProbe(int slot, out PadState pad)

@@ -35,7 +35,10 @@ internal sealed class VigemBridge : IVirtualPad
     private volatile IXbox360Controller? _controller;
     private int _slotsInUseBeforeConnect;
     private int? _userIndex;
+    private bool _userIndexRejected;
     private long? _lastUserIndexQuery;
+    // What to exclude while the pad exists but isn't published: during Connect() and Disconnect().
+    private int _excludedWhileUnpublished;
     // Null until the current connection's first report, so a new connection always gets one.
     private Report? _lastSent;
 
@@ -72,17 +75,41 @@ internal sealed class VigemBridge : IVirtualPad
             lock (_gate)
             {
                 if (_controller == null)
-                    return 0;
+                    return _excludedWhileUnpublished;
 
-                if (_userIndex is null && (_lastUserIndexQuery is not { } asked || _clock.GetElapsedTime(asked) >= UserIndexQueryInterval))
+                if (_userIndex is null && !_userIndexRejected
+                    && (_lastUserIndexQuery is not { } asked || _clock.GetElapsedTime(asked) >= UserIndexQueryInterval))
                 {
-                    _userIndex = QueryUserIndex(_controller);
+                    AcceptUserIndex(QueryUserIndex(_controller));
                     _lastUserIndexQuery = _clock.GetTimestamp();
                 }
 
-                return _userIndex is int slot ? 1 << slot : ~_slotsInUseBeforeConnect & AllXInputSlots;
+                return ExclusionUnderGate();
             }
         }
+    }
+
+    private int ExclusionUnderGate() => _userIndex is int slot ? 1 << slot : FreeSlots(_slotsInUseBeforeConnect);
+
+    private static int FreeSlots(int slotsInUse) => ~slotsInUse & AllXInputSlots;
+
+    // A slot a real pad held before connecting can't be the virtual pad's, so such a report is
+    // distrusted for the whole connection: excluding it alone would read the virtual pad back.
+    private void AcceptUserIndex(int? slot)
+    {
+        if (slot is not int reported)
+            return;
+
+        string inUse = XInputPadReader.FormatSlots(_slotsInUseBeforeConnect);
+        if ((_slotsInUseBeforeConnect & (1 << reported)) != 0)
+        {
+            _userIndexRejected = true;
+            AppLog.Default.Warning($"VigemBridge: ViGEm reports XInput slot {reported} for the virtual pad, but a pad held it before connecting (slots in use: {inUse}); excluding every slot that was free instead");
+            return;
+        }
+
+        _userIndex = reported;
+        AppLog.Default.Info($"VigemBridge: the virtual pad is in XInput slot {reported} (slots in use before connecting: {inUse})");
     }
 
     private static int? QueryUserIndex(IXbox360Controller controller)
@@ -112,18 +139,21 @@ internal sealed class VigemBridge : IVirtualPad
             client = _createClient();
             controller = _createController(client);
             controller.AutoSubmitReport = false;
+            // XInput can show the pad before Connect() returns, so its candidate slots are excluded first.
+            lock (_gate)
+                _excludedWhileUnpublished = FreeSlots(slotsInUseBeforeConnect);
             controller.Connect();
         }
         catch (VigemBusNotFoundException ex)
         {
             AppLog.Default.Warning("VigemBridge: ViGEmBus driver not found", ex);
-            Release(controller, client, wasConnected: false);
+            ReleaseUnpublished(controller, client, wasConnected: false);
             return false;
         }
         catch (Exception ex)
         {
             AppLog.Default.Warning("VigemBridge: failed to connect a virtual controller", ex);
-            Release(controller, client, wasConnected: false);
+            ReleaseUnpublished(controller, client, wasConnected: false);
             return false;
         }
 
@@ -134,8 +164,10 @@ internal sealed class VigemBridge : IVirtualPad
             _controller = controller;
             _slotsInUseBeforeConnect = slotsInUseBeforeConnect;
             _userIndex = null;
+            _userIndexRejected = false;
             _lastUserIndexQuery = null;
             _lastSent = null;
+            _excludedWhileUnpublished = 0;
         }
 
         return true;
@@ -187,7 +219,8 @@ internal sealed class VigemBridge : IVirtualPad
 
     public void Disconnect() => Cleanup();
 
-    // Detaches under the gate, then releases outside it: nothing else can reach the handles by then.
+    // Detaches under the gate, then releases outside it: nothing else can reach the handles by
+    // then. The pad's slots stay excluded until Disconnect() has removed it from XInput.
     private void Cleanup()
     {
         IDisposable? client;
@@ -196,12 +229,23 @@ internal sealed class VigemBridge : IVirtualPad
         {
             client = _client;
             controller = _controller;
+            if (controller == null)
+                return;
+
+            _excludedWhileUnpublished = ExclusionUnderGate();
             _client = null;
             _controller = null;
             _lastSent = null;
         }
 
-        Release(controller, client, wasConnected: controller != null);
+        ReleaseUnpublished(controller, client, wasConnected: true);
+    }
+
+    private void ReleaseUnpublished(IXbox360Controller? controller, IDisposable? client, bool wasConnected)
+    {
+        Release(controller, client, wasConnected);
+        lock (_gate)
+            _excludedWhileUnpublished = 0;
     }
 
     // The target's finalizer frees it through its client, so it's disposed first, while the

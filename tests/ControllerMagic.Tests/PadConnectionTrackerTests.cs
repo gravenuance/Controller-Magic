@@ -83,6 +83,18 @@ public class PadConnectionTrackerTests
     }
 
     [Fact]
+    public void Observe_ReportsWhetherTheSourceChanged()
+    {
+        var tracker = new PadConnectionTracker();
+
+        Assert.True(tracker.Observe(PadSource.XInput, 1, null, 0));
+        Assert.False(tracker.Observe(PadSource.XInput, 1, null, 0));
+        Assert.True(tracker.Observe(PadSource.Sdl, 0, DualSense, 1));
+        Assert.True(tracker.Observe(PadSource.None, 0, null, 0));
+        Assert.False(tracker.Observe(PadSource.None, 0, null, 0));
+    }
+
+    [Fact]
     public void Observe_NoPad_ClearsIdentity()
     {
         var tracker = new PadConnectionTracker();

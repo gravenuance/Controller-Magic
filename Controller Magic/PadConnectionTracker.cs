@@ -17,7 +17,8 @@ internal sealed class PadConnectionTracker
 
     public PhysicalDeviceIdentity? Identity { get; private set; }
 
-    public void Observe(PadSource source, int xinputSlot, PhysicalDeviceIdentity? sdlIdentity, int sdlSerial)
+    // True when this tick's pad is a different connection from the last tick's (or none, after one).
+    public bool Observe(PadSource source, int xinputSlot, PhysicalDeviceIdentity? sdlIdentity, int sdlSerial)
     {
         var key = source switch
         {
@@ -26,7 +27,7 @@ internal sealed class PadConnectionTracker
             _ => (source, 0, (PhysicalDeviceIdentity?)null, 0),
         };
         if (key == _last)
-            return;
+            return false;
 
         _last = key;
         Identity = source switch
@@ -38,5 +39,6 @@ internal sealed class PadConnectionTracker
         };
         if (source != PadSource.None)
             Serial++;
+        return true;
     }
 }

@@ -211,6 +211,59 @@ public class VigemBridgeTests
 
         Assert.Equal(1, controller.UserIndexReads);
     }
+
+    [Fact]
+    public void ExcludedXInputSlots_WhileConnecting_AlreadyExcludesEverySlotThatWasFree()
+    {
+        int? seen = null;
+        using var controller = new FakeXbox360Controller(_events);
+        using var bridge = CreateBridge(controller);
+        controller.OnConnect = () => seen = bridge.ExcludedXInputSlots;
+
+        bridge.TryConnect();
+
+        Assert.Equal(0b1110, seen);
+    }
+
+    [Fact]
+    public void ExcludedXInputSlots_WhileDisconnecting_StillExcludesTheVirtualPadsSlot()
+    {
+        int? seen = null;
+        using var controller = new FakeXbox360Controller(_events) { ReadUserIndex = () => 2 };
+        using var bridge = CreateBridge(controller);
+        bridge.TryConnect();
+        _ = bridge.ExcludedXInputSlots;
+        controller.OnDisconnect = () => seen = bridge.ExcludedXInputSlots;
+
+        bridge.Disconnect();
+
+        Assert.Equal(0b0100, seen);
+        Assert.Equal(0, bridge.ExcludedXInputSlots);
+    }
+
+    [Fact]
+    public void ExcludedXInputSlots_AfterAFailedConnect_ExcludesNothing()
+    {
+        using var controller = new FakeXbox360Controller(_events) { ConnectThrows = true };
+        using var bridge = CreateBridge(controller);
+
+        bridge.TryConnect();
+
+        Assert.Equal(0, bridge.ExcludedXInputSlots);
+    }
+
+    [Fact]
+    public void ExcludedXInputSlots_ReportedSlotHeldARealPadBeforeConnecting_KeepsExcludingEverySlotThatWasFree()
+    {
+        using var controller = new FakeXbox360Controller(_events) { ReadUserIndex = () => 0 };
+        using var bridge = CreateBridge(controller);
+        bridge.TryConnect();
+
+        Assert.Equal(0b1110, bridge.ExcludedXInputSlots);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(0b1110, bridge.ExcludedXInputSlots);
+        Assert.Equal(1, controller.UserIndexReads);
+    }
 }
 
 internal sealed class FakeClient(List<string> events) : IDisposable
@@ -261,14 +314,22 @@ internal sealed class FakeXbox360Controller(List<string> events) : IXbox360Contr
         remove { }
     }
 
+    public Action? OnConnect { get; set; }
+    public Action? OnDisconnect { get; set; }
+
     public void Connect()
     {
+        OnConnect?.Invoke();
         if (ConnectThrows)
             throw new InvalidOperationException("connect failed");
         events.Add("controller.Connect");
     }
 
-    public void Disconnect() => events.Add("controller.Disconnect");
+    public void Disconnect()
+    {
+        OnDisconnect?.Invoke();
+        events.Add("controller.Disconnect");
+    }
 
     public void Dispose() => events.Add("controller.Dispose");
 
