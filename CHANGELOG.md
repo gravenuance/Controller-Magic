@@ -8,6 +8,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-21
+
 ### Fixed
 - A second controller that sits untouched (for example a wired Xbox-style pad left plugged in)
   no longer takes over from the one in your hands. Controller Magic used to prefer any
