@@ -4,7 +4,7 @@
 ## Context
 A wireless PlayStation pad has no idle timer of its own on a PC. Steam normally switches it off
 after 15 minutes unused. With "Use HidHide" on, the app hides the pad from every other program,
-Steam included, and without a virtual pad Steam sees nothing, so the pad stayed on until its
+Steam included, so Steam can't see the pad to switch it off and the pad stayed on until its
 battery ran out.
 
 ## Options
