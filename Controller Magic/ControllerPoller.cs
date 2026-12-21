@@ -749,7 +749,7 @@ namespace ControllerMagic
             TickPassthrough();
         }
 
-        private void TickPassthrough() => _passthrough.Tick(_openPads, _connection);
+        private void TickPassthrough() => _passthrough.Tick(_openPads);
 
         // Null while running; when paused, the wait before the next tick, with everything stood down.
         internal int? StandDownIfPaused()

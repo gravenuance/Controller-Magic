@@ -14,7 +14,7 @@ public sealed class Sdl3PadReaderTests : IDisposable
     private const int Second = 2;
 
     private static readonly Color Orange = Color.FromArgb(0x40, 0x18, 0x00);
-    private static readonly Color Dark = Color.FromArgb(0, 0, 0);
+    private static readonly Color Green = Color.FromArgb(0x00, 0x40, 0x10);
 
     private readonly FakeTimeProvider _clock = new();
     private readonly Sdl3PadReader _reader;
@@ -98,24 +98,15 @@ public sealed class Sdl3PadReaderTests : IDisposable
     }
 
     [Fact]
-    public void SetLightbar_LightsThePadInUseAndDarkensTheOther()
+    public void SetLightbar_EveryPadFollowsTheMode()
     {
         _reader.SetLightbar(Orange);
-
-        Assert.Equal([Orange], _first.LightbarColors);
-        Assert.Equal([Dark], _second.LightbarColors);
-    }
-
-    [Fact]
-    public void SetLightbar_AfterAnotherPadTakesOver_MovesTheLightWithIt()
-    {
-        _reader.SetLightbar(Orange);
-
         _second.PressSouth();
         Tick();
-        _reader.SetLightbar(Orange);
 
-        Assert.Equal([Orange, Dark], _first.LightbarColors);
-        Assert.Equal([Dark, Orange], _second.LightbarColors);
+        _reader.SetLightbar(Green);
+
+        Assert.Equal([Orange, Green], _first.LightbarColors);
+        Assert.Equal([Orange, Green], _second.LightbarColors);
     }
 }

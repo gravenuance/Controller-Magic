@@ -27,8 +27,6 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     private SdlPad? _active;
     private int _lastSerial;
 
-    private static readonly Color LightbarOff = Color.FromArgb(0, 0, 0);
-
     public Sdl3PadReader(TimeProvider clock)
     {
         _clock = clock;
@@ -94,11 +92,11 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     // While true, TryGetLatest hands out a neutral pad that stands in for missing reports.
     public bool ReportsStopped => _active?.ReportsStopped ?? false;
 
-    // Only the pad in use is lit, so the lights show which one that is.
+    // Every pad shows the mode, so none keeps a stale colour once another takes over.
     public void SetLightbar(Color color)
     {
         foreach (var pad in _pads)
-            pad.SetLightbar(pad == _active ? color : LightbarOff);
+            pad.SetLightbar(color);
     }
 
     public void SetPlayerLights(byte mask)

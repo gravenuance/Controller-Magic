@@ -97,33 +97,52 @@ public class GamepadPassthroughControllerTests
 
         harness.TickWithoutPad();
         var reopened = PassthroughHarness.Pad with { Serial = 3 };
-        harness.Controller.Tick([reopened], inUse: reopened);
+        harness.Controller.Tick([reopened]);
 
         Assert.False(harness.Controller.ReconnectNeeded);
     }
 
-    // Regression: a pad picked up again counted as a new arrival, so its hint was lost.
+    // Regression: a second pad replaced the first one's connection, so its hint was lost.
     [Fact]
-    public void ReconnectNeeded_AnotherPadTakesOverAndBack_IsStillSet()
+    public void ReconnectNeeded_AnotherPadArrivesHidden_IsStillSet()
     {
         var harness = new PassthroughHarness();
         harness.TickWithPad();
 
-        harness.TickWithBoth(inUse: PassthroughHarness.OtherPad);
-        bool whileOtherPadInUse = harness.Controller.ReconnectNeeded;
-        harness.TickWithBoth(inUse: PassthroughHarness.Pad);
+        harness.TickWithBoth();
 
-        Assert.False(whileOtherPadInUse);
         Assert.True(harness.Controller.ReconnectNeeded);
     }
 
+    // Regression: the hint went away with the first reconnect while a spare pad was still visible.
     [Fact]
-    public void ReconnectNeeded_IdlePadFromBeforeHidingIsPickedUpLater_IsSet()
+    public void ReconnectNeeded_OnlyOneOfTwoPadsReconnected_IsStillSet()
     {
         var harness = new PassthroughHarness();
-        harness.TickWithBoth(inUse: PassthroughHarness.Pad);
+        harness.TickWithBoth();
 
-        harness.TickWithBoth(inUse: PassthroughHarness.OtherPad);
+        harness.Controller.Tick([PassthroughHarness.OtherPad]);
+        var reopened = PassthroughHarness.Pad with { Serial = 3 };
+        harness.Controller.Tick([PassthroughHarness.OtherPad, reopened]);
+        bool afterOneReconnect = harness.Controller.ReconnectNeeded;
+        harness.Controller.Tick([reopened]);
+
+        Assert.True(afterOneReconnect);
+        Assert.False(harness.Controller.ReconnectNeeded);
+    }
+
+    // Regression: blocking the first Xbox pad's slot blocked both, so the second looked long hidden.
+    [Fact]
+    public void ReconnectNeeded_TwoNewXboxPadsBlockedTogether_IsSetForTheSecondToo()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithoutPad();
+        harness.HidHide.XInputPadsStillUnblocked = true;
+        var first = new PadConnection("Xbox", new PhysicalDeviceIdentity("XInput#0", 0x045E, 0x02FF), Serial: 1);
+        var second = new PadConnection("Xbox", new PhysicalDeviceIdentity("XInput#1", 0x045E, 0x02FF), Serial: 2);
+        harness.Controller.Tick([first, second]);
+
+        harness.Controller.Tick([second]);
 
         Assert.True(harness.Controller.ReconnectNeeded);
     }
@@ -134,8 +153,8 @@ public class GamepadPassthroughControllerTests
     {
         var harness = new PassthroughHarness();
 
-        harness.TickWithBoth(inUse: PassthroughHarness.Pad);
-        harness.TickWithBoth(inUse: PassthroughHarness.OtherPad);
+        harness.TickWithBoth();
+        harness.TickWithBoth();
 
         Assert.Equal(
             [@"\\?\hid#vid_054c&pid_0ce6#fake", @"\\?\hid#vid_057e&pid_2009#fake"],

@@ -14,9 +14,18 @@ internal sealed class FakeHidHide : IHidHide
 
     public void EnsureAppAllowListed() => AllowListCalls++;
 
+    // As in the real bridge, blocking one XInput slot blocks every XInput pad.
+    public bool XInputPadsStillUnblocked { get; set; }
+
     public BlockResult BlockDevice(string deviceInterfacePath)
     {
         BlockedPaths.Add(deviceInterfacePath);
+        if (XInputPadsStillUnblocked && PhysicalDeviceIdentity.IsXInputPlaceholderPath(deviceInterfacePath))
+        {
+            XInputPadsStillUnblocked = false;
+            return BlockResult.NewlyBlocked;
+        }
+
         return NextBlockResult;
     }
 
@@ -95,9 +104,9 @@ internal sealed class PassthroughHarness
             _ => new DriverStatus(HidHideInstalled, NetworkAvailable: true));
     }
 
-    public void TickWithPad() => Controller.Tick([Pad], inUse: Pad);
+    public void TickWithPad() => Controller.Tick([Pad]);
 
-    public void TickWithoutPad() => Controller.Tick([], inUse: null);
+    public void TickWithoutPad() => Controller.Tick([]);
 
-    public void TickWithBoth(PadConnection inUse) => Controller.Tick([Pad, OtherPad], inUse);
+    public void TickWithBoth() => Controller.Tick([Pad, OtherPad]);
 }

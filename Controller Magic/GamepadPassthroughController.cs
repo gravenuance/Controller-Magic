@@ -37,13 +37,13 @@ internal sealed class GamepadPassthroughController
     private static readonly TimeSpan ShutdownWait = TimeSpan.FromSeconds(2);
     // Every open pad, in use or not, so each keeps what was true when it arrived. Poll thread only.
     private readonly List<Connection> _connections = [];
-    // Replaced on the poll thread, read by Settings.
-    private volatile Connection? _inUse;
+    // Written on the poll thread, read by Settings.
+    private volatile bool _reconnectNeeded;
 
     public event Action<PassthroughNotice>? NoticeRaised;
 
-    // The controller in use is still visible to apps that opened it before it was hidden, until it reconnects.
-    public bool ReconnectNeeded => _inUse?.ReconnectNeeded ?? false;
+    // A connected controller is still visible to apps that opened it before it was hidden, until it reconnects.
+    public bool ReconnectNeeded => _reconnectNeeded;
 
     // Safety cutoff, kept as defense-in-depth even after the leak below was root-caused and
     // fixed: a real session hit Windows' ~10,000-per-process USER-object ceiling within seconds
@@ -129,7 +129,7 @@ internal sealed class GamepadPassthroughController
     public bool HidesPad => _cloaked || ComputeShouldBeActive(_settingOn(), _driversReady, fullscreenSuspended: false);
 
     // Takes every open pad, so one is hidden from its arrival and not only once it is picked up.
-    public void Tick(IReadOnlyList<PadConnection> openPads, PadConnection? inUse)
+    public void Tick(IReadOnlyList<PadConnection> openPads)
     {
         if (_shutDown)
             return;
@@ -152,10 +152,11 @@ internal sealed class GamepadPassthroughController
         }
 
         TrackConnections(openPads);
-        _inUse = inUse is null ? null : Find(inUse.Serial);
 
         if (_transition.IsCompleted)
             StartTransitionIfNeeded();
+
+        _reconnectNeeded = AnyNeedsReconnect();
 
         // Runs every tick regardless of active state, not just while hiding: a real
         // session showed the USER-object count keep climbing well past the safety threshold even
@@ -175,7 +176,22 @@ internal sealed class GamepadPassthroughController
             return;
 
         Connection[] toBlock = target.BlockConnections ? [.. _connections.Where(static c => !c.BlockAttempted)] : [];
-        _transition = _runInBackground(() => ApplyTransition(current, target, toBlock));
+        _transition = RunTransition(current, target, toBlock);
+    }
+
+    // Kept apart so its closure is allocated per transition, not on every tick.
+    private Task RunTransition(PassthroughTarget current, PassthroughTarget target, Connection[] toBlock) =>
+        _runInBackground(() => ApplyTransition(current, target, toBlock));
+
+    private bool AnyNeedsReconnect()
+    {
+        foreach (var connection in _connections)
+        {
+            if (connection.ReconnectNeeded)
+                return true;
+        }
+
+        return false;
     }
 
     private bool HasUnblockedConnection()
@@ -303,8 +319,7 @@ internal sealed class GamepadPassthroughController
             if (target.Hiding && !current.Hiding)
                 _hidHide.EnsureAppAllowListed();
 
-            foreach (var connection in toBlock)
-                BlockConnection(connection);
+            BlockConnections(toBlock);
 
             SetCloaked(target.Hiding);
 
@@ -338,17 +353,30 @@ internal sealed class GamepadPassthroughController
         }
     }
 
-    private void BlockConnection(Connection connection)
+    // Blocking one XInput slot blocks every XInput pad, so the others in the batch read as already
+    // blocked though they were just as visible when they arrived.
+    private void BlockConnections(Connection[] connections)
     {
-        var device = connection.Device;
-        var result = _hidHide.BlockDevice(device.InterfacePath);
-        connection.BlockAttempted = true;
-        AppLog.Default.Info(
-            $"GamepadPassthroughController: block {device.VendorId:X4}:{device.ProductId:X4} -> {result} " +
-            $"(cloaked at arrival: {connection.CloakedAtArrival})");
+        bool xinputJustBlocked = false;
+        foreach (var connection in connections)
+        {
+            var device = connection.Device;
+            var result = _hidHide.BlockDevice(device.InterfacePath);
+            if (PhysicalDeviceIdentity.IsXInputPlaceholderPath(device.InterfacePath))
+            {
+                xinputJustBlocked |= result == BlockResult.NewlyBlocked;
+                if (xinputJustBlocked && result == BlockResult.AlreadyBlocked)
+                    result = BlockResult.NewlyBlocked;
+            }
 
-        connection.ReconnectNeeded = result != BlockResult.Failed
-            && ShouldAskToReconnect(connection.CloakedAtArrival, result == BlockResult.AlreadyBlocked);
+            AppLog.Default.Info(
+                $"GamepadPassthroughController: block {device.VendorId:X4}:{device.ProductId:X4} -> {result} " +
+                $"(cloaked at arrival: {connection.CloakedAtArrival})");
+
+            connection.ReconnectNeeded = result != BlockResult.Failed
+                && ShouldAskToReconnect(connection.CloakedAtArrival, result == BlockResult.AlreadyBlocked);
+            connection.BlockAttempted = true;
+        }
     }
 
     // One SDL open of a physical pad; blocking is attempted once per connection.
