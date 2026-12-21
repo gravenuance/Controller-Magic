@@ -38,9 +38,9 @@
       },
       "Vortice.XInput": {
         "type": "Direct",
-        "requested": "[3.8.3, )",
-        "resolved": "3.8.3",
-        "contentHash": "ViuQjqlwaOvqPhmbFqnXDf4ItM7jvPFLLqtmtCP37aWwvyxQa7xuYeWQs2Oi5IEfUxfb6JZj5IRwGjxERRIoaA=="
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "/fo5wkAWrqmZMdfKTXOiHnkG4nTv8LYA+HQeeeqHKSUfZDaWGyjyF88B/aac5Yyc7BiMaiBlJ7dF1OIGL3DgQQ=="
       },
       "Nefarius.Vicius.Abstractions": {
         "type": "Transitive",
