@@ -61,7 +61,7 @@ internal sealed class HidHideBridge : IHidHide
         }
     }
 
-    // deviceInterfacePath is SDL's device *interface* path (SDL_JoystickPath's format); HidHide's
+    // deviceInterfacePath is SDL's device *interface* path (SDL_GetGamepadPath's format); HidHide's
     // block-list keys on the device *instance* path instead, so it's converted here rather than
     // asking every caller to know about that distinction.
     public BlockResult BlockDevice(string deviceInterfacePath)

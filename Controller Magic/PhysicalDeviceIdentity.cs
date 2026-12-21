@@ -1,7 +1,7 @@
 namespace ControllerMagic;
 
 // Identifies a specific physical controller. InterfacePath is a Windows device *interface* path
-// (what SDL_JoystickPath reports, e.g. "\\?\hid#vid_...&pid_...#...#{guid}") - HidHide's
+// (what SDL_GetGamepadPath reports, e.g. "\\?\hid#vid_...&pid_...#...#{guid}") - HidHide's
 // block-list actually keys on a device *instance* path instead (e.g. "HID\VID_...\..."), a
 // related but different string; HidHideBridge converts between the two via
 // Nefarius.Utilities.DeviceManagement before calling into HidHide. VendorId/ProductId are

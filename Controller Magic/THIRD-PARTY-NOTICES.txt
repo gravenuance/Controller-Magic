@@ -3,11 +3,11 @@ own license, reproduced below. This applies to the compiled application, which b
 these components.
 
 ================================================================================
-SDL2 (native library, via the ppy.SDL2-CS package)
+SDL3 (native library, via the ppy.SDL3-CS package)
 https://www.libsdl.org/
 ================================================================================
 
-Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
 
 This software is provided 'as-is', without any express or implied
 warranty.  In no event will the authors be held liable for any damages
@@ -27,11 +27,30 @@ freely, subject to the following restrictions:
 
 --------------------------------------------------------------------------------
 
-ppy.SDL2-CS (C# bindings for SDL2)
-https://github.com/ppy/SDL2-CS
-Copyright ppy Pty Ltd & flibitijibibo. Distributed under the same zlib license as SDL2
-itself (see above), consistent with the upstream flibitijibibo/SDL2-CS bindings this
-package is derived from.
+ppy.SDL3-CS (C# bindings for SDL3)
+https://github.com/ppy/SDL3-CS
+
+MIT License
+
+Copyright (c) 2024 ppy Pty Ltd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ================================================================================
 Vortice.XInput
