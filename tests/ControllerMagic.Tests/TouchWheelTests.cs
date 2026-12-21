@@ -44,6 +44,13 @@ public class TouchWheelTests
         Assert.Equal(6, ControllerPoller.MapTouchToWheel(1.0f, 0.5f, DigitsLayer)?.Sector);
     }
 
+    // The finger sits 24 degrees left of straight up, just past the edge between sectors 0 and 1.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    public void MapTouchToWheel_FingerOnABoundary_KeepsTheCurrentSector(int current, int expected) =>
+        Assert.Equal(expected, ControllerPoller.MapTouchToWheel(0.337f, 0.135f, layer: 0, current)?.Sector);
+
     [Fact]
     public void MapTouchToWheel_EveryPointOnThePad_IsNullOrAValidKey()
     {

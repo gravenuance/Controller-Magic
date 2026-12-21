@@ -31,6 +31,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - Controller Magic talks to HidHide directly instead of through third-party packages, and installs
   a fixed HidHide release (1.5.230) from its GitHub page instead of asking an update server for
   the newest one. The installer's signature is still checked first.
+- The on-screen keyboard's highlight now glows from key to key instead of jumping, and a stick or
+  finger resting between two sections stays on the one it was on instead of flickering.
 
 ### Fixed
 - With two controllers of the same kind connected (two Xbox pads, or a PlayStation and a Nintendo

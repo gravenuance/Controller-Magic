@@ -12,7 +12,7 @@
         private readonly System.Windows.Forms.Timer _timer;
         private int _keyboardPaintCount;
         private long _lastTimerTickTimestamp;
-        private readonly OverlayRepaintGate _repaintGate = new();
+        private readonly WheelHighlight _highlight;
         private readonly KeyEchoForm _keyEcho;
         private const string Legend = "X = ⌫   Y = ␣   B = .";
         // Keyed by the DPI it was measured at, which changes when the window moves monitors.
@@ -26,8 +26,9 @@
         // floating over the desktop. Everything drawn onto it follows the amber instrument-panel
         // palette used everywhere else now, in place of the old neon lime.
         private readonly SolidBrush _textBrush = new(Theme.Ink);
-        private readonly SolidBrush _hotBrush = new(Color.FromArgb(220, Theme.Accent));
-        private readonly SolidBrush _normalBrush = new(Color.FromArgb(190, Theme.Surface));
+        private static readonly Color HotTile = Color.FromArgb(220, Theme.Accent);
+        private static readonly Color NormalTile = Color.FromArgb(190, Theme.Surface);
+        private readonly SolidBrush _tileBrush = new(NormalTile); // recoloured for each tile
         private readonly Pen _pen = new(Theme.Accent, 1.5f);
         private readonly Font _tileFont = new("Segoe UI", 16f, FontStyle.Bold);
         private readonly Font _legendFont = new("Segoe UI", 12f, FontStyle.Regular);
@@ -43,6 +44,7 @@
 
             _poller = poller;
             _clock = clock;
+            _highlight = new WheelHighlight(clock);
             _lastTimerTickTimestamp = clock.GetTimestamp();
             // Owned, so it always sits above the wheel.
             _keyEcho = new KeyEchoForm(clock) { Owner = this };
@@ -59,7 +61,7 @@
 
             DoubleBuffered = true;
 
-            // Runs only while the keyboard is shown, for the live sector highlight.
+            // Runs only while the keyboard is shown, to follow the selection and its fades.
             _timer = new System.Windows.Forms.Timer { Interval = 16 }; // ~60 FPS
             _timer.Tick += (_, __) =>
             {
@@ -68,35 +70,20 @@
             };
         }
 
-        // What the next paint draws, fixed when it is requested: the poll thread can move on before
-        // WM_PAINT arrives, and a partial repaint of a newer frame would leave the rest stale.
-        private OverlayFrame _drawFrame;
-
+        // Painting draws what _highlight held at the last tick, not the poller's live state: the poll
+        // thread can move on before WM_PAINT arrives, and a partial repaint of a newer frame would
+        // leave the rest stale.
         private void RequestRepaintIfChanged()
         {
-            var frame = OverlayFrame.Of(_poller);
-            if (!_repaintGate.NeedsRepaint(frame))
-                return;
-
-            var dirty = _repaintGate.DirtyAreas(frame, ClientSize.Width / 2f, ClientSize.Height / 2f);
-            _drawFrame = frame;
+            var dirty = _highlight.Advance(OverlayFrame.Of(_poller), ClientSize.Width / 2f, ClientSize.Height / 2f);
             if (dirty is null)
             {
                 Invalidate();
                 return;
             }
 
-            if (dirty.Count == 0)
-                _repaintGate.Painted(frame);
-
             foreach (var area in dirty)
                 Invalidate(area);
-        }
-
-        private void InvalidateAll()
-        {
-            _drawFrame = OverlayFrame.Of(_poller);
-            Invalidate();
         }
 
         // The overlay must never take focus - keys it types have to land in the app underneath.
@@ -115,7 +102,8 @@
 
             _lastTimerTickTimestamp = _clock.GetTimestamp();
             _timer.Start();
-            InvalidateAll();
+            _highlight.Reset(OverlayFrame.Of(_poller));
+            Invalidate();
             Update();
             BeginInvoke(() => Opacity = 1);
         }
@@ -168,7 +156,7 @@
         private async Task<OverlayProblem?> CheckAfterFramesAsync()
         {
             int paintsBefore = _keyboardPaintCount;
-            InvalidateAll();
+            Invalidate();
             await Task.Delay(VerifyDelay, _clock).ConfigureAwait(true);
             if (!_poller.KeyboardMode)
                 return null;
@@ -200,7 +188,7 @@
             }
 
             OverlayWindowProbe.BringToTopmost(Handle);
-            InvalidateAll();
+            Invalidate();
             Update();
         }
 
@@ -223,16 +211,13 @@
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-            var frame = _drawFrame;
-            _repaintGate.Painted(frame);
+            var frame = _highlight.Frame;
             if (!frame.KeyboardMode)
                 return;
 
             _keyboardPaintCount++;
             var layout = ControllerPoller.KeyboardLayout;
             int layer = frame.Layer;
-            int hot = frame.Sector;
-            int slot = frame.Slot;
 
             float cx = ClientSize.Width / 2f;
             float cy = ClientSize.Height / 2f;
@@ -240,23 +225,17 @@
             // Tiles outside the invalidated area are already on screen.
             var dirty = e.ClipRectangle;
 
-            for (int sector = 0; sector < 8; sector++)
+            for (int sector = 0; sector < WheelTiles.Sectors; sector++)
             {
-                bool isHot = (sector == hot);
-
-                for (int index = 0; index < 4; index++)
+                for (int index = 0; index < WheelTiles.Slots; index++)
                 {
-
                     var entry = layout[layer, sector, index];
-                    if (entry.Vk == 0)
+                    if (entry.Vk == 0 || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
                         continue;
-                    bool isSelectedSlot = (index == slot);
 
                     var rect = WheelTiles.Bounds(sector, index, cx, cy);
-                    if (!dirty.IntersectsWith(Rectangle.Ceiling(RectangleF.Inflate(rect, WheelTiles.Margin, WheelTiles.Margin))))
-                        continue;
-
-                    g.FillEllipse(isHot && isSelectedSlot ? _hotBrush : _normalBrush, rect);
+                    _tileBrush.Color = Blend(NormalTile, HotTile, _highlight.Level(sector, index));
+                    g.FillEllipse(_tileBrush, rect);
                     g.DrawEllipse(_pen, rect);
 
                     g.DrawString(TileLabels[layer, sector, index], _tileFont, _textBrush, rect, _centerFormat);
@@ -265,6 +244,12 @@
 
             DrawLegend(g);
         }
+
+        private static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
+            (int)float.Lerp(from.A, to.A, amount),
+            (int)float.Lerp(from.R, to.R, amount),
+            (int)float.Lerp(from.G, to.G, amount),
+            (int)float.Lerp(from.B, to.B, amount));
 
         private void DrawLegend(Graphics g)
         {

@@ -178,6 +178,30 @@ public class ControllerPollerTests
         Assert.Equal(32768 * Math.Sqrt(2), magnitude, precision: 6);
     }
 
+    // Degrees count anticlockwise from straight up, as the sectors do; sector 0 ends at 22.5.
+    [Theory]
+    [InlineData(24, 0, 0)] // just past the edge: held
+    [InlineData(24, 1, 1)] // the same spot coming from the next sector
+    [InlineData(24, -1, 1)] // nothing selected yet: plain geometry
+    [InlineData(29, 0, 1)] // clearly past the edge
+    [InlineData(21, 1, 1)]
+    [InlineData(16, 1, 0)]
+    [InlineData(336, 0, 0)] // across the wrap at 0
+    [InlineData(331, 0, 7)]
+    [InlineData(180, 0, 4)] // a jump across the wheel is never held back
+    public void ComputeSector_NearABoundary_KeepsTheCurrentSectorUntilClearlyPast(int degrees, int current, int expected)
+    {
+        double rad = (90 + degrees) * Math.PI / 180.0;
+        short lx = (short)(20000 * Math.Cos(rad));
+        short ly = (short)(20000 * Math.Sin(rad));
+
+        Assert.Equal(expected, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current));
+    }
+
+    [Fact]
+    public void ComputeSector_StickLetGo_DropsTheCurrentSector() =>
+        Assert.Equal(-1, ControllerPoller.ComputeSector(0, 100, deadZone: 6000, current: 0));
+
     [Fact]
     public void ComputeSector_AlwaysReturnsAValidSectorOrNegativeOne()
     {

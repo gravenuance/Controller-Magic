@@ -1248,18 +1248,26 @@ namespace ControllerMagic
             }
 
             bool typePressed = A_pressed || WasPressed(buttons, PadButtons.TouchpadClick);
-            int sector = GetSector(pad.LeftThumbX, pad.LeftThumbY);
-            var touch = pad.TouchActive ? MapTouchToWheel(pad.TouchX, pad.TouchY, _keyboardLayer) : null;
+            int previous = _currentSector;
+            int sector = ComputeSector(pad.LeftThumbX, pad.LeftThumbY, KeyboardDeadZone, previous);
+            var touch = pad.TouchActive ? MapTouchToWheel(pad.TouchX, pad.TouchY, _keyboardLayer, previous) : null;
 
+            // The sector is published once per tick: the overlay reads it from another thread, so a
+            // passing "nothing selected" would show as a flicker.
             if (TouchDrivesWheel(sector, touch))
             {
                 var selection = touch!.Value;
-                _currentSector = selection.Sector;
                 _slotIndex = selection.Ring;
+                _currentSector = selection.Sector;
                 if (typePressed)
                     EmitDaisywheelKey(_keyboardLayer, selection.Sector, selection.Ring);
                 return;
             }
+
+            // Clamped before the sector is published so the overlay never highlights an empty slot.
+            if (sector >= 0)
+                _slotIndex = ClampSlot(_keyboardLayer, sector, _slotIndex);
+            _currentSector = sector;
 
             if (sector < 0)
                 return;
@@ -1308,15 +1316,6 @@ namespace ControllerMagic
             }
             return count;
         }
-        private int GetSector(short lx, short ly)
-        {
-            int sector = ComputeSector(lx, ly, KeyboardDeadZone);
-            // Clamped before the sector is published so the overlay never highlights an empty slot.
-            if (sector >= 0)
-                _slotIndex = ClampSlot(_keyboardLayer, sector, _slotIndex);
-            _currentSector = sector;
-            return sector;
-        }
 
         // A ring picked in a fuller sector (or on the touchpad) carries over to the sector the stick moves to.
         internal static int ClampSlot(int layer, int sector, int slot)
@@ -1330,7 +1329,7 @@ namespace ControllerMagic
 
         // The touchpad's centre is the wheel's centre: the finger's angle picks the sector the same
         // way the stick does, and its distance out picks the ring.
-        internal static WheelSelection? MapTouchToWheel(float x, float y, int layer)
+        internal static WheelSelection? MapTouchToWheel(float x, float y, int layer, int current = -1)
         {
             float nx = (x - 0.5f) * 2f;
             float ny = (0.5f - y) * 2f;
@@ -1338,7 +1337,7 @@ namespace ControllerMagic
             if (radius < TouchCentreDeadZone)
                 return null;
 
-            int sector = ComputeSector((short)(nx * short.MaxValue), (short)(ny * short.MaxValue), deadZone: 0);
+            int sector = ComputeSector((short)(nx * short.MaxValue), (short)(ny * short.MaxValue), deadZone: 0, current);
             int count = GetEntryCount(layer, sector);
             if (count == 0)
                 return null;
@@ -1347,11 +1346,15 @@ namespace ControllerMagic
             return new WheelSelection(sector, Math.Min(ring, count - 1));
         }
 
-        // Pure geometry, split out from GetSector so it's directly testable: KeyboardDeadZone
+        // How far past its edge the current sector still holds the selection, so a stick or finger
+        // resting on a boundary doesn't flicker between two sectors.
+        private const double SectorHoldDegrees = 5.0;
+
+        // Pure geometry, split out from the poll loop so it's directly testable: KeyboardDeadZone
         // reads AppSettings.Instance, which lazily loads the real settings.json from disk on
         // first touch - not something a test should depend on. Mirrors the same
         // pure-core-plus-stateful-wrapper split as ComputeHoldRamp below.
-        internal static int ComputeSector(short lx, short ly, int deadZone)
+        internal static int ComputeSector(short lx, short ly, int deadZone, int current = -1)
         {
             if (IsInsideDeadZone(StickMagnitude(lx, ly), deadZone))
                 return -1;
@@ -1364,6 +1367,9 @@ namespace ControllerMagic
             // Center sector 0 at 90° (up), then wrap to [0, 360)
             angleDeg -= 90.0;
             if (angleDeg < 0) angleDeg += 360.0;
+
+            if (current >= 0 && Math.Abs(Math.IEEERemainder(angleDeg - current * 45.0, 360.0)) < 22.5 + SectorHoldDegrees)
+                return current;
 
             // Each sector is 45°. Using +22.5 shifts to center each sector.
             int sector = (int)Math.Floor((angleDeg + 22.5) / 45.0);
