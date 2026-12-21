@@ -28,6 +28,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - "Use HidHide" now hides every connected controller, not only the one in use, so the Guide button
   on a spare one can't open Big Picture either. The reconnect reminder in Settings stays until
   each of them is fully hidden.
+- Controller Magic talks to HidHide directly instead of through third-party packages, and installs
+  a fixed HidHide release (1.5.230) from its GitHub page instead of asking an update server for
+  the newest one. The installer's signature is still checked first.
 
 ### Fixed
 - With two controllers of the same kind connected (two Xbox pads, or a PlayStation and a Nintendo

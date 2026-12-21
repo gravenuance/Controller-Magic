@@ -10,7 +10,7 @@ What is lost: windowed games, games that aren't in the foreground, and fullscree
 
 HidHide stays for the desktop. It hides the pad so the app's own bindings are the only thing acting on it, and so Steam's Guide button doesn't open Big Picture (ADR 0003). The user chose this on 2026-12-21.
 
-What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, the ViGEm parts of the elevated install (`DriverInstallProtocol`'s `Vigem` kind, arguments and exit-code bits, `ElevatedDriverInstall`, `DriverPackages`), the Settings driver check, `HidHideBridge`'s `IsVirtual` filter, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad.
+What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `VirtualPadRetry`, the ViGEmBus half of `DriverInstaller` and `DriverDependency`, the ViGEm parts of the elevated install (`DriverInstallProtocol`'s `Vigem` kind, arguments and exit-code bits, `ElevatedDriverInstall`, `DriverPackages`), the Settings driver check, and the virtual-pad slot exclusion that B117 and B118 fixed. `GamepadPassthroughController` shrinks to hiding and un-hiding the pad. The `IsVirtual` filter stays, so virtual pads that other tools create are never put on the block list.
 
 ## Decision 2: the app's own HidHide wrapper
 
@@ -21,7 +21,9 @@ The options not taken:
 - **Running HidHideCLI**, as DualPad does (`--app-reg`, `--dev-hide`, `--cloak-on`). It needs no P/Invoke, but it starts a process for every change and depends on finding the CLI's install path. Reading the current state means parsing the CLI's text output.
 - **Keeping the package and using only its control service.** That drops the two JSON packages, but `Nefarius.Utilities.DeviceManagement` and `Nefarius.Vicius.Abstractions` stay, because the HidHide package depends on them itself.
 
-Installing HidHide currently asks Nefarius's update server for the latest release (`DriverInstaller.cs:122-129`). Without the package, the installer uses a pinned release URL checked against the same Authenticode signer, the way ViGEmBus is installed today (`DriverInstaller.cs:31`). The cost is bumping that URL by hand when HidHide releases.
+The wrapper is `HidHideControlDevice.cs` (the control device), `MultiString.cs` (the driver's list format) and `DeviceTree.cs` (the CfgMgr32 lookups). The driver replaces a list whole, so `HidHideBridge` always writes back every entry it read plus its own.
+
+Installing HidHide used to ask Nefarius's update server for the latest release. The installer now uses a pinned release URL (`DriverPackages.HidHideUrl`), checked against the same Authenticode signer. The cost is bumping that URL by hand when HidHide releases.
 
 ## Per dependency
 

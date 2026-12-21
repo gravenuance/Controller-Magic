@@ -8,6 +8,7 @@ internal static class DeviceTree
 {
     private const int CR_SUCCESS = 0;
     private const int CR_BUFFER_SMALL = 26;
+    private const int CR_NO_SUCH_DEVICE_INTERFACE = 55;
     private const uint CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0;
     private const uint CM_LOCATE_DEVNODE_NORMAL = 0;
     private const int MAX_DEVICE_ID_LEN = 200;
@@ -45,7 +46,11 @@ internal static class DeviceTree
         var buffer = new char[MAX_DEVICE_ID_LEN + 1];
         uint size = (uint)(buffer.Length * sizeof(char));
         int result = CM_Get_Device_Interface_PropertyW(interfacePath, ref key, out _, buffer, ref size, 0);
-        return result == CR_SUCCESS ? UpToNull(buffer) : null;
+        if (result == CR_NO_SUCH_DEVICE_INTERFACE)
+            return null;
+
+        ThrowOnFailure(result);
+        return UpToNull(buffer);
     }
 
     // Whether the device hangs under a software bus such as ViGEmBus instead of real hardware.
