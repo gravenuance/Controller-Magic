@@ -94,6 +94,20 @@ public class PadSourceSelectorTests
     }
 
     [Fact]
+    public void AMirrorThatReachesTheOtherReaderFirst_MovesControlOnceThenStays()
+    {
+        Tick(Idle, Idle);
+        for (int press = 0; press < 5; press++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(PadSource.XInput, Tick(Pressing, Idle));
+            Assert.Equal(PadSource.XInput, Tick(Pressing, Pressing));
+            Assert.Equal(PadSource.XInput, Tick(Idle, Pressing));
+            Assert.Equal(PadSource.XInput, Tick(Idle, Idle));
+        }
+    }
+
+    [Fact]
     public void OnlyOnePadPresent_IsChosenPressingOrNot()
     {
         Assert.Equal(PadSource.XInput, Tick(Idle, null));
