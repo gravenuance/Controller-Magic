@@ -8,6 +8,17 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+### Fixed
+- A second controller that sits untouched (for example a wired Xbox-style pad left plugged in)
+  no longer takes over from the one in your hands. Controller Magic used to prefer any
+  Xbox-style pad, so a PlayStation or Nintendo pad could work for a few seconds and then stop
+  responding. Now the pad you're using keeps control until you use the other one.
+- Controller Magic no longer briefly reads its own virtual Xbox pad as your controller while
+  the virtual pad is being plugged in or removed, for example when a fullscreen game starts or
+  closes.
+- The log now records each time the input switches to a different controller, so a handed-over
+  log shows which pad took over.
+
 ## [1.15.0] - 2026-12-17
 
 ### Added
