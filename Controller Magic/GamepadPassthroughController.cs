@@ -47,7 +47,7 @@ internal sealed class GamepadPassthroughController
     // fixed: a real session hit Windows' ~10,000-per-process USER-object ceiling within seconds
     // of a controller being connected, severely enough to break the tray menu and every dialog
     // with no in-app way left to recover. Root cause turned out to be unrelated to this feature
-    // entirely - see Sdl2PadReader's constructor - but the failure mode was bad enough that this
+    // entirely - the history in Sdl3PadReader's constructor - but the failure mode was bad enough that this
     // proactive cutoff stays: if USER objects ever climb again for any other reason, this
     // degrades it to "the feature turns itself off" instead of "the whole app UI stops working."
     private readonly Func<uint> _userObjectCount;

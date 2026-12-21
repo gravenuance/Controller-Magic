@@ -573,7 +573,7 @@ namespace ControllerMagic
 
             // Constructed and used only on this thread: SDL's event queue is meant to be pumped
             // consistently from a single thread for its whole lifetime.
-            using var sdlPadReader = new Sdl2PadReader(TimeProvider.System);
+            using var sdlPadReader = new Sdl3PadReader(TimeProvider.System);
             using var pacer = new PollPacer();
 
             try
@@ -622,7 +622,7 @@ namespace ControllerMagic
         private bool _padPresent;
 
         // Returns how long to wait before the next tick.
-        private int RunTick(Sdl2PadReader sdlPadReader)
+        private int RunTick(Sdl3PadReader sdlPadReader)
         {
             if (StandDownIfPaused() is { } pausedSleepMs)
             {
