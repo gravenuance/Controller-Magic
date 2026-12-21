@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
-using Nefarius.Drivers.HidHide;
 
 namespace ControllerMagic;
 
@@ -29,23 +27,7 @@ internal static class DriverInstaller
     // Generous for a few-MB installer on a slow link, while still ending a stalled transfer.
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
 
-    // HidHideSetupProvider doesn't work with a bare HttpClient - it expects one pre-configured
-    // exactly the way Nefarius.Drivers.HidHide's own DI registration (AddHidHide, in
-    // ServiceCollectionExtensions.cs) sets it up: a specific BaseAddress plus these two headers.
-    // This app has no DI container to do that wiring for us, so it's replicated here by hand -
-    // without it, GetLatestReleaseAsync throws (a relative request URI with no BaseAddress set).
-    private static readonly HttpClient HidHideClient = new()
-    {
-        Timeout = TimeSpan.FromMinutes(3),
-        BaseAddress = new Uri("https://vicius.api.nefarius.systems/"),
-    };
-
-    static DriverInstaller()
-    {
-        HidHideClient.DefaultRequestHeaders.UserAgent.ParseAdd(nameof(HidHideSetupProvider));
-        HidHideClient.DefaultRequestHeaders.Add(
-            "X-Vicius-OS-Architecture", RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant());
-    }
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
 
     // Only a download cache: the elevated install copies from here into an admin-only directory.
     private static string DriversDirectory => Path.Combine(AppPaths.Cache().Path, "drivers");
@@ -69,8 +51,7 @@ internal static class DriverInstaller
         }
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
-            // Caught broadly: a third-party HTTP client (HidHideSetupProvider) can fail in ways this
-            // app can't fully enumerate up front, and none of them should crash it.
+            // Caught broadly: whatever stops a download, the user gets a message instead of a crash.
             AppLog.Default.Warning("DriverInstaller: download failed", ex);
             return new InstallResult(ClassifyDownloadFailure(ex), ex.Message);
         }
@@ -87,13 +68,11 @@ internal static class DriverInstaller
         return await RunElevatedInstallAsync(ct).ConfigureAwait(false);
     }
 
-    // HidHide ships its own setup-provider specifically so callers don't have to hardcode a
-    // version/URL that goes stale - always fetches whatever is currently the latest release.
     private static async Task DownloadHidHideAsync(string destinationPath, CancellationToken ct)
     {
         using var timeout = StartDownloadTimeout(ct);
-        var provider = new HidHideSetupProvider(HidHideClient);
-        using var response = await provider.DownloadLatestReleaseAsync(timeout.Token).ConfigureAwait(false);
+        using var response = await Http.GetAsync(
+            DriverPackages.HidHideUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await SaveAsync(response.Content, destinationPath, DriverPackages.MaxInstallerBytes, timeout.Token).ConfigureAwait(false);
     }
