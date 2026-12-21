@@ -652,6 +652,7 @@ namespace ControllerMagic
             bool gotPad = sdlPadReader.TryGetLatest(out var pad);
 
             IsControllerConnected = gotPad;
+            _openPads = sdlPadReader.Connections;
             TrackConnection(sdlPadReader.ActiveConnection);
 
             if (gotPad)
@@ -748,7 +749,7 @@ namespace ControllerMagic
             TickPassthrough();
         }
 
-        private void TickPassthrough() => _passthrough.Tick(_connection?.Identity, _connection?.Serial ?? 0);
+        private void TickPassthrough() => _passthrough.Tick(_openPads, _connection);
 
         // Null while running; when paused, the wait before the next tick, with everything stood down.
         internal int? StandDownIfPaused()
@@ -813,6 +814,7 @@ namespace ControllerMagic
             _input.SetLeftButtonState(false);
         }
 
+        private IReadOnlyList<PadConnection> _openPads = [];
         private PadConnection? _connection;
         private bool _statusTextStale;
 

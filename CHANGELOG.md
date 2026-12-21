@@ -24,6 +24,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   lightbar, player lights, battery, Bluetooth range guard and idle power-off work as before.
 - Settings' status row names the controller in use, for example "Connected: DualSense Wireless
   Controller", instead of how the app reads it.
+- With several controllers connected, only the one in use has its lightbar lit; the others go dark.
+- "Use HidHide" now hides every connected controller, not only the one in use, so the Guide button
+  on a spare one can't open Big Picture either.
 
 ### Fixed
 - With two controllers of the same kind connected (two Xbox pads, or a PlayStation and a Nintendo

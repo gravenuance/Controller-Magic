@@ -21,10 +21,13 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
 
     // Every connected pad stays open, since only a press on one shows that the user picked it up.
     private readonly List<SdlPad> _pads = [];
+    private readonly List<PadConnection> _connections = [];
     private readonly List<PadReading> _readings = [];
     private readonly ActivePadSelector _selector;
     private SdlPad? _active;
     private int _lastSerial;
+
+    private static readonly Color LightbarOff = Color.FromArgb(0, 0, 0);
 
     public Sdl3PadReader(TimeProvider clock)
     {
@@ -81,6 +84,9 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     // The pad in the user's hands as of the last TryGetLatest; null when none is connected.
     public PadConnection? ActiveConnection => _active?.Connection;
 
+    // Every open pad as of the last TryGetLatest, which refills this same list.
+    public IReadOnlyList<PadConnection> Connections => _connections;
+
     public ulong? BluetoothAddress => _active?.BluetoothAddress;
 
     public BatteryLevel Battery => _active?.Battery ?? BatteryLevel.Unknown;
@@ -88,9 +94,18 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     // While true, TryGetLatest hands out a neutral pad that stands in for missing reports.
     public bool ReportsStopped => _active?.ReportsStopped ?? false;
 
-    public void SetLightbar(Color color) => _active?.SetLightbar(color);
+    // Only the pad in use is lit, so the lights show which one that is.
+    public void SetLightbar(Color color)
+    {
+        foreach (var pad in _pads)
+            pad.SetLightbar(pad == _active ? color : LightbarOff);
+    }
 
-    public void SetPlayerLights(byte mask) => _active?.SetPlayerLights(mask);
+    public void SetPlayerLights(byte mask)
+    {
+        foreach (var pad in _pads)
+            pad.SetPlayerLights(mask);
+    }
 
     public void ReleaseLightbar()
     {
@@ -104,9 +119,11 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
         CloseDisconnected();
 
         _readings.Clear();
+        _connections.Clear();
         foreach (var pad in _pads)
         {
             pad.Update();
+            _connections.Add(pad.Connection);
             _readings.Add(new PadReading((uint)pad.Id, pad.State.Buttons, pad.HasOwnPath));
         }
 

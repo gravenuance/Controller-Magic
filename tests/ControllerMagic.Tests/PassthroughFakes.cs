@@ -76,8 +76,10 @@ internal sealed class FakeBackgroundRunner
 
 internal sealed class PassthroughHarness
 {
-    public const int Serial = 1;
     public static readonly PhysicalDeviceIdentity Device = new(@"\\?\hid#vid_054c&pid_0ce6#fake", 0x054C, 0x0CE6);
+    public static readonly PadConnection Pad = new("DualSense", Device, Serial: 1);
+    public static readonly PadConnection OtherPad =
+        new("Pro Controller", new PhysicalDeviceIdentity(@"\\?\hid#vid_057e&pid_2009#fake", 0x057E, 0x2009), Serial: 2);
 
     public FakeHidHide HidHide { get; } = new();
     public FakeTimeProvider Clock { get; } = new();
@@ -93,7 +95,9 @@ internal sealed class PassthroughHarness
             _ => new DriverStatus(HidHideInstalled, NetworkAvailable: true));
     }
 
-    public void TickWithPad() => Controller.Tick(Device, Serial);
+    public void TickWithPad() => Controller.Tick([Pad], inUse: Pad);
 
-    public void TickWithoutPad() => Controller.Tick(null, 0);
+    public void TickWithoutPad() => Controller.Tick([], inUse: null);
+
+    public void TickWithBoth(PadConnection inUse) => Controller.Tick([Pad, OtherPad], inUse);
 }
