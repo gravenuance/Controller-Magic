@@ -14,7 +14,7 @@ What goes with ViGEmBus: `VigemBridge.cs`, `VirtualPadReportMapper.cs`, `Virtual
 
 ## Decision 2: the app's own HidHide wrapper
 
-The app uses six members of `HidHideControlService`: `IsInstalled`, `IsActive`, `ApplicationPaths`, `AddApplicationPath`, `BlockedInstanceIds` and `AddBlockedInstanceId`. A wrapper opens the HidHide control device and sends it the IOCTLs that get and set the allow list, the block list and the active flag. That's about 100 lines and no package, and the app still reads the current state before changing it, as it does now. The user had no preference between the options, so this takes the recommended one.
+The app used six members of `HidHideControlService`: `IsInstalled`, `IsActive`, `ApplicationPaths`, `AddApplicationPath`, `BlockedInstanceIds` and `AddBlockedInstanceId`. A wrapper opens the HidHide control device and sends it the IOCTLs that get and set the allow list, the block list and the active flag. That's about 100 lines and no package, and the app still reads the current state before changing it, as it does now. The user had no preference between the options, so this takes the recommended one.
 
 The options not taken:
 
@@ -33,7 +33,7 @@ Installing HidHide used to ask Nefarius's update server for the latest release. 
 | Vortice.XInput | 3.8.3 | MIT | Reads Xbox pads through XInput | **Drop**: SDL3 reads Xbox pads, wired and wireless |
 | Nefarius.ViGEm.Client | 1.21.256 | MIT | Drives the virtual Xbox 360 pad | **Drop** (decision 1) |
 | Nefarius.Drivers.HidHide | 3.5.1 | MIT | Hides the real pad and downloads the HidHide installer (`HidHideSetupProvider`) | **Replace** with the app's own wrapper (decision 2) |
-| Nefarius.Utilities.DeviceManagement | 6.2.0 | MIT | Two calls: interface path to instance ID, and enumerating devices by interface GUID (`HidHideBridge.cs:97,113`) | **Replace** with two CfgMgr32 P/Invokes |
+| Nefarius.Utilities.DeviceManagement | 6.2.0 | MIT | Two calls: interface path to instance ID, and enumerating devices by interface GUID | **Replace** with two CfgMgr32 P/Invokes |
 | NJsonSchema.Annotations | 11.6.2 | MIT | Nothing directly: present only so `HidHideSetupProvider`'s response can be deserialized | **Drop** with the setup provider |
 | Newtonsoft.Json | 13.0.4 | MIT | Same as above | **Drop** with the setup provider |
 

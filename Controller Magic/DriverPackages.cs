@@ -6,7 +6,7 @@ internal static class DriverPackages
 {
     public const string HidHideFileName = "HidHideSetup.exe";
 
-    // Bumped by hand when HidHide releases; HidHide's own updater keeps an installed copy current.
+    // Bumped by hand when HidHide releases. HidHide also installs an updater of its own.
     public static readonly Uri HidHideUrl =
         new("https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe");
 
