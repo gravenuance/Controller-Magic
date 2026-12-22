@@ -8,6 +8,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-22
+
 ### Changed
 - Controller Magic no longer installs or uses ViGEmBus. "Use HidHide" now only needs HidHide:
   it hides the real controller, so only Controller Magic's own bindings act on it and the
@@ -31,7 +33,7 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - Controller Magic talks to HidHide directly instead of through third-party packages, and installs
   a fixed HidHide release (1.5.230) from its GitHub page instead of asking an update server for
   the newest one. The installer's signature is still checked first.
-- The on-screen keyboard's highlight now glows from key to key instead of jumping, and a stick or
+- The on-screen keyboard's highlight now fades from key to key instead of jumping, and a stick or
   finger resting between two sections stays on the one it was on instead of flickering.
 
 ### Fixed
