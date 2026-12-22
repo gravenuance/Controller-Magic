@@ -93,15 +93,15 @@ public class ControllerPollerTests
     [Fact]
     public void ComputeSector_BelowDeadZone_ReturnsNegativeOne()
     {
-        Assert.Equal(-1, ControllerPoller.ComputeSector(0, 0, deadZone: 6000));
-        Assert.Equal(-1, ControllerPoller.ComputeSector(100, 100, deadZone: 6000));
+        Assert.Equal(-1, ControllerPoller.ComputeSector(0, 0, deadZone: 6000, current: -1));
+        Assert.Equal(-1, ControllerPoller.ComputeSector(100, 100, deadZone: 6000, current: -1));
     }
 
     // Regression: with the deadzone at 0 the resting stick picked a sector.
     [Fact]
     public void ComputeSector_CentredStickWithZeroDeadZone_ReturnsNegativeOne()
     {
-        Assert.Equal(-1, ControllerPoller.ComputeSector(0, 0, deadZone: 0));
+        Assert.Equal(-1, ControllerPoller.ComputeSector(0, 0, deadZone: 0, current: -1));
     }
 
     // Regression: with the deadzone at 0 the resting stick scrolled down every 200ms.
@@ -148,7 +148,7 @@ public class ControllerPollerTests
     public void ComputeSector_ExactlyAtDeadZoneBoundary_IsNotGated()
     {
         // magSq == deadZone^2 should count as past the deadzone (the check is strictly "<").
-        Assert.NotEqual(-1, ControllerPoller.ComputeSector(6000, 0, deadZone: 6000));
+        Assert.NotEqual(-1, ControllerPoller.ComputeSector(6000, 0, deadZone: 6000, current: -1));
     }
 
     [Theory]
@@ -158,7 +158,7 @@ public class ControllerPollerTests
     [InlineData(32767, 0, 6)]     // straight right
     public void ComputeSector_CardinalDirections_ReturnExpectedSector(short lx, short ly, int expectedSector)
     {
-        Assert.Equal(expectedSector, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000));
+        Assert.Equal(expectedSector, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current: -1));
     }
 
     [Theory]
@@ -167,7 +167,7 @@ public class ControllerPollerTests
     [InlineData(short.MaxValue, short.MinValue, 5)] // full down-right
     public void ComputeSector_FullyDeflectedCorner_ReturnsTheDiagonalSector(short lx, short ly, int expectedSector)
     {
-        Assert.Equal(expectedSector, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000));
+        Assert.Equal(expectedSector, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current: -1));
     }
 
     [Fact]
@@ -198,6 +198,30 @@ public class ControllerPollerTests
         Assert.Equal(expected, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current));
     }
 
+    // 16 degrees left of straight up is inside sector 0, 24 just past its edge.
+    [Fact]
+    public void ProcessKeyboardMode_StickDriftsJustPastTheEdge_KeepsTheSelection()
+    {
+        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        poller.ProcessKeyboardMode(new PadState { IsConnected = true, LeftThumbX = -5513, LeftThumbY = 19225 });
+
+        poller.ProcessKeyboardMode(new PadState { IsConnected = true, LeftThumbX = -8135, LeftThumbY = 18271 });
+
+        Assert.Equal(0, poller.CurrentSector);
+    }
+
+    // The centred stick says "nothing" on every one of these ticks, which must not reset the finger's selection.
+    [Fact]
+    public void ProcessKeyboardMode_FingerDriftsJustPastTheEdge_KeepsTheSelection()
+    {
+        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        poller.ProcessKeyboardMode(new PadState { IsConnected = true, TouchActive = true, TouchX = 0.5f, TouchY = 0.1f });
+
+        poller.ProcessKeyboardMode(new PadState { IsConnected = true, TouchActive = true, TouchX = 0.337f, TouchY = 0.135f });
+
+        Assert.Equal(0, poller.CurrentSector);
+    }
+
     [Fact]
     public void ComputeSector_StickLetGo_DropsTheCurrentSector() =>
         Assert.Equal(-1, ControllerPoller.ComputeSector(0, 100, deadZone: 6000, current: 0));
@@ -211,7 +235,7 @@ public class ControllerPollerTests
             short lx = (short)(20000 * Math.Cos(rad));
             short ly = (short)(20000 * Math.Sin(rad));
 
-            int sector = ControllerPoller.ComputeSector(lx, ly, deadZone: 6000);
+            int sector = ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current: -1);
 
             Assert.True(sector is -1 or (>= 0 and < 8), $"angle={angle} produced out-of-range sector {sector}");
         }

@@ -38,6 +38,17 @@ public class WheelHighlightTests
     }
 
     [Fact]
+    public void Advance_AfterTheWheelWasClosedForAWhile_StillFadesIn()
+    {
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        _highlight.Reset(Left);
+
+        AdvanceAfter(30, Left);
+
+        Assert.Equal(0.5f, _highlight.Level(2, 0), tolerance: 0.001f);
+    }
+
+    [Fact]
     public void Advance_SectorMoves_FadesTheNewTileInFasterThanTheOldOneOut()
     {
         AdvanceAfter(30, Left);

@@ -1181,7 +1181,7 @@ namespace ControllerMagic
         private void CycleSoundOutput(CycleDirection direction) => _ = Task.Run(() =>
             SoundOutputChanged?.Invoke(_soundOutputs.Cycle(direction)));
 
-        private void ProcessKeyboardMode(PadState pad)
+        internal void ProcessKeyboardMode(PadState pad)
         {
             _touchpadMouse.Reset();
             _touchpadHoldsLeft = false;
@@ -1329,7 +1329,7 @@ namespace ControllerMagic
 
         // The touchpad's centre is the wheel's centre: the finger's angle picks the sector the same
         // way the stick does, and its distance out picks the ring.
-        internal static WheelSelection? MapTouchToWheel(float x, float y, int layer, int current = -1)
+        internal static WheelSelection? MapTouchToWheel(float x, float y, int layer, int current)
         {
             float nx = (x - 0.5f) * 2f;
             float ny = (0.5f - y) * 2f;
@@ -1354,7 +1354,7 @@ namespace ControllerMagic
         // reads AppSettings.Instance, which lazily loads the real settings.json from disk on
         // first touch - not something a test should depend on. Mirrors the same
         // pure-core-plus-stateful-wrapper split as ComputeHoldRamp below.
-        internal static int ComputeSector(short lx, short ly, int deadZone, int current = -1)
+        internal static int ComputeSector(short lx, short ly, int deadZone, int current)
         {
             if (IsInsideDeadZone(StickMagnitude(lx, ly), deadZone))
                 return -1;

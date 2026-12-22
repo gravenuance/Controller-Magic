@@ -11,13 +11,13 @@ public class TouchWheelTests
     [Fact]
     public void MapTouchToWheel_CentreOfThePad_SelectsNothing()
     {
-        Assert.Null(ControllerPoller.MapTouchToWheel(0.5f, 0.5f, DigitsLayer));
+        Assert.Null(ControllerPoller.MapTouchToWheel(0.5f, 0.5f, DigitsLayer, current: -1));
     }
 
     [Fact]
     public void MapTouchToWheel_TopEdge_SelectsOutermostRingOfUpSector()
     {
-        var selection = ControllerPoller.MapTouchToWheel(0.5f, 0.0f, DigitsLayer);
+        var selection = ControllerPoller.MapTouchToWheel(0.5f, 0.0f, DigitsLayer, current: -1);
 
         Assert.Equal(new WheelSelection(Sector: 0, Ring: 1), selection);
     }
@@ -25,7 +25,7 @@ public class TouchWheelTests
     [Fact]
     public void MapTouchToWheel_JustOutsideTheCentre_SelectsInnermostRing()
     {
-        var selection = ControllerPoller.MapTouchToWheel(0.5f, 0.35f, DigitsLayer);
+        var selection = ControllerPoller.MapTouchToWheel(0.5f, 0.35f, DigitsLayer, current: -1);
 
         Assert.Equal(new WheelSelection(Sector: 0, Ring: 0), selection);
     }
@@ -33,7 +33,7 @@ public class TouchWheelTests
     [Fact]
     public void MapTouchToWheel_SectorWithOneKey_AnyDistanceSelectsIt()
     {
-        var selection = ControllerPoller.MapTouchToWheel(0.0f, 0.5f, DigitsLayer);
+        var selection = ControllerPoller.MapTouchToWheel(0.0f, 0.5f, DigitsLayer, current: -1);
 
         Assert.Equal(new WheelSelection(Sector: 2, Ring: 0), selection);
     }
@@ -41,7 +41,7 @@ public class TouchWheelTests
     [Fact]
     public void MapTouchToWheel_RightEdge_SelectsRightSector()
     {
-        Assert.Equal(6, ControllerPoller.MapTouchToWheel(1.0f, 0.5f, DigitsLayer)?.Sector);
+        Assert.Equal(6, ControllerPoller.MapTouchToWheel(1.0f, 0.5f, DigitsLayer, current: -1)?.Sector);
     }
 
     // The finger sits 24 degrees left of straight up, just past the edge between sectors 0 and 1.
@@ -60,7 +60,7 @@ public class TouchWheelTests
             {
                 for (int layer = 0; layer < 3; layer++)
                 {
-                    var selection = ControllerPoller.MapTouchToWheel(x, y, layer);
+                    var selection = ControllerPoller.MapTouchToWheel(x, y, layer, current: -1);
                     if (selection is not { } s)
                         continue;
 
