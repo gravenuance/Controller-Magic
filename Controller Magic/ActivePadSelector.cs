@@ -16,7 +16,8 @@ internal sealed class ActivePadSelector(TimeProvider clock)
     private readonly List<Presses> _pads = [];
     private Presses? _current;
 
-    // Whether the current pad has pressed a button since it got control.
+    // Whether the current pad has pressed a button since it got control; presses made during a
+    // fullscreen game or a pause aren't seen here.
     private bool _currentWasPressed;
 
     private sealed class Presses(uint id, bool hasOwnPath)

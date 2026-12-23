@@ -168,6 +168,25 @@ public class ActivePadSelectorTests
         Assert.Equal(Xbox, Tick(Idle(Xbox), Idle(DualSense)));
     }
 
+    [Fact]
+    public void APadArrivesIdle_DoesNotTakeOverFromOneThatGotControlByAPress()
+    {
+        Tick(Idle(Xbox), Idle(SecondXbox));
+        Tick(Idle(Xbox), Pressing(SecondXbox));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Tick(Idle(Xbox), Idle(SecondXbox));
+
+        Assert.Equal(SecondXbox, Tick(Idle(Xbox), Idle(SecondXbox), Idle(DualSense)));
+    }
+
+    [Fact]
+    public void APadArrivesIdleWhileAnotherIsPressed_ThePressWins()
+    {
+        Tick(Idle(Xbox), Idle(SecondXbox));
+
+        Assert.Equal(SecondXbox, Tick(Idle(Xbox), Pressing(SecondXbox), Idle(DualSense)));
+    }
+
     // A press from an earlier turn doesn't count once control only falls back to that pad.
     [Fact]
     public void APadComesBack_TakesOverFromAFallbackPadPressedLongAgo()
