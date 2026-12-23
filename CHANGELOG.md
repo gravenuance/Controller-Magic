@@ -8,6 +8,12 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+### Fixed
+- A wireless controller that was switched off (by you, or after sitting idle) works again as soon as
+  you switch it back on while another controller, such as a wired one, stays plugged in. Before, the
+  untouched one kept control until you pressed a button on the wireless one or restarted Controller
+  Magic; moving a stick or using the touchpad did nothing.
+
 ## [1.16.0] - 2026-12-22
 
 ### Changed
