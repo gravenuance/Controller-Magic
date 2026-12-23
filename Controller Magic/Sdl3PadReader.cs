@@ -19,7 +19,7 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
     private readonly TimeProvider _clock;
     private readonly bool _initialized;
 
-    // Every connected pad stays open, since only a press on one shows that the user picked it up.
+    // Every connected pad stays open, since a press on any of them can move control to it.
     private readonly List<SdlPad> _pads = [];
     private readonly List<PadConnection> _connections = [];
     private readonly List<PadReading> _readings = [];

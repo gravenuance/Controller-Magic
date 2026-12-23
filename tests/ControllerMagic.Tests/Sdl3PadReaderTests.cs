@@ -72,6 +72,17 @@ public sealed class Sdl3PadReaderTests : IDisposable
     }
 
     [Fact]
+    public void TryGetLatest_APadIsSwitchedOffAndOnAgain_ItIsInUseWithoutAPress()
+    {
+        _first.Unplug();
+        Tick();
+        using var switchedOnAgain = new VirtualPad();
+        Tick();
+
+        Assert.Equal(Second + 1, _reader.ActiveConnection?.Serial);
+    }
+
+    [Fact]
     public void Connections_ListThePadsNotInUseToo() =>
         Assert.Equal([First, Second], _reader.Connections.Select(pad => pad.Serial));
 

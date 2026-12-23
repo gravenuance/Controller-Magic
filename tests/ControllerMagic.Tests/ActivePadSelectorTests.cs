@@ -138,12 +138,73 @@ public class ActivePadSelectorTests
         Assert.Equal(Xbox, Tick(Idle(Xbox)));
     }
 
+    // Regression: the untouched wired pad kept control, so a pad switched back on did nothing until a button press.
     [Fact]
-    public void APadThatComesBackIdle_DoesNotTakeOver()
+    public void APadThatComesBackIdle_TakesOverFromAnUntouchedOneAndKeepsIt()
     {
         Tick(Idle(Xbox), Pressing(DualSense));
         Tick(Idle(Xbox));
 
+        Assert.Equal(DualSense, Tick(Idle(Xbox), Idle(DualSense)));
+        Assert.Equal(DualSense, Tick(Idle(Xbox), Idle(DualSense)));
+    }
+
+    [Fact]
+    public void ASecondPadOfTheSameKindArrives_TakesOverFromAnUntouchedOne()
+    {
+        Tick(Idle(Xbox));
+
+        Assert.Equal(SecondXbox, Tick(Idle(Xbox), Idle(SecondXbox)));
+    }
+
+    [Fact]
+    public void APadArrivesIdle_DoesNotTakeOverFromOneThatWasPressed()
+    {
+        Tick(Idle(Xbox));
+        Tick(Pressing(Xbox));
+        Tick(Idle(Xbox));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
         Assert.Equal(Xbox, Tick(Idle(Xbox), Idle(DualSense)));
+    }
+
+    [Fact]
+    public void APadArrivesIdle_DoesNotTakeOverFromOneThatGotControlByAPress()
+    {
+        Tick(Idle(Xbox), Idle(SecondXbox));
+        Tick(Idle(Xbox), Pressing(SecondXbox));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Tick(Idle(Xbox), Idle(SecondXbox));
+
+        Assert.Equal(SecondXbox, Tick(Idle(Xbox), Idle(SecondXbox), Idle(DualSense)));
+    }
+
+    [Fact]
+    public void APadArrivesIdleWhileAnotherIsPressed_ThePressWins()
+    {
+        Tick(Idle(Xbox), Idle(SecondXbox));
+
+        Assert.Equal(SecondXbox, Tick(Idle(Xbox), Pressing(SecondXbox), Idle(DualSense)));
+    }
+
+    // A press from an earlier turn doesn't count once control only falls back to that pad.
+    [Fact]
+    public void APadComesBack_TakesOverFromAFallbackPadPressedLongAgo()
+    {
+        Tick(Pressing(Xbox), Idle(DualSense));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Tick(Idle(Xbox), Pressing(DualSense));
+        Tick(Idle(Xbox));
+
+        Assert.Equal(DualSense, Tick(Idle(Xbox), Idle(DualSense)));
+    }
+
+    // A pad driven only by its sticks was never pressed, and a mirror of it must not take over.
+    [Fact]
+    public void APadWithoutItsOwnPathArrives_DoesNotTakeOverFromOneThatHasIt()
+    {
+        Tick(Idle(DualSense));
+
+        Assert.Equal(DualSense, Tick(Idle(Xbox), Idle(DualSense)));
     }
 }
