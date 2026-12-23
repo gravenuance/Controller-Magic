@@ -15,7 +15,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   you switch it back on, even with an untouched wired controller plugged in. Before, the wired one
   kept control until you pressed a button on the wireless one or restarted Controller Magic; moving
   a stick or using the touchpad did nothing. If you pressed a button on the wired one meanwhile, it
-  still keeps control until you press one on the other.
+  still keeps control until you press one on the other. An Xbox controller that connects while a
+  PlayStation or Nintendo one has control still needs a button press too.
 
 ## [1.16.0] - 2026-12-22
 
