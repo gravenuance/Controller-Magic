@@ -8,6 +8,8 @@ public class UinputDesktopInputTests
     private const ushort Relative = 2;
 
     private readonly List<(int Type, int Code, int Value)[]> _writes = [];
+    // How many writes came before each pause, and how long it was.
+    private readonly List<(int Writes, TimeSpan Length)> _pauses = [];
     private readonly UinputDesktopInput _input;
     private bool _refuse;
 
@@ -19,7 +21,7 @@ public class UinputDesktopInputTests
                 throw new IOException("No such device");
 
             _writes.Add([.. events.ToArray().Select(e => ((int)e.Type, (int)e.Code, e.Value))]);
-        });
+        }, length => _pauses.Add((_writes.Count, length)));
     }
 
     private static readonly (int, int, int) Sync = (0, 0, 0);
@@ -32,11 +34,29 @@ public class UinputDesktopInputTests
         Assert.Equal([(Relative, 0, 5), (Relative, 1, -7), Sync], Assert.Single(_writes));
     }
 
-    // Ctrl+click: one write, in order, with each change on its own.
     [Fact]
     public void Send_Batch_IsOneWriteWithEachChangeSynced()
     {
         bool sent = _input.Send(
+        [
+            new(InputAction.KeyDown, VirtualKey.Shift),
+            new(InputAction.KeyDown, VirtualKey.Left),
+            new(InputAction.KeyUp, VirtualKey.Left),
+            new(InputAction.KeyUp, VirtualKey.Shift),
+        ]);
+
+        Assert.True(sent);
+        Assert.Equal(
+            [(Key, 42, 1), Sync, (Key, 105, 1), Sync, (Key, 105, 0), Sync, (Key, 42, 0), Sync],
+            Assert.Single(_writes));
+        Assert.Empty(_pauses);
+    }
+
+    // libinput reports a short click's release 25 ms late, so a Ctrl released at once would be up before it.
+    [Fact]
+    public void Send_CtrlClick_HoldsCtrlUntilTheDesktopHasSeenTheClickEnd()
+    {
+        _input.Send(
         [
             new(InputAction.KeyDown, VirtualKey.Control),
             new(InputAction.LeftDown),
@@ -44,10 +64,21 @@ public class UinputDesktopInputTests
             new(InputAction.KeyUp, VirtualKey.Control),
         ]);
 
-        Assert.True(sent);
-        Assert.Equal(
-            [(Key, 29, 1), Sync, (Key, 0x110, 1), Sync, (Key, 0x110, 0), Sync, (Key, 29, 0), Sync],
-            Assert.Single(_writes));
+        Assert.Equal(2, _writes.Count);
+        Assert.Equal([(Key, 29, 1), Sync, (Key, 0x110, 1), Sync, (Key, 0x110, 0), Sync], _writes[0]);
+        Assert.Equal([(Key, 29, 0), Sync], _writes[1]);
+        var pause = Assert.Single(_pauses);
+        Assert.Equal(1, pause.Writes);
+        Assert.InRange(pause.Length.TotalMilliseconds, 26, 50);
+    }
+
+    [Fact]
+    public void Send_PlainClick_DoesNotHoldUpTheLoop()
+    {
+        _input.Send([new(InputAction.LeftDown), new(InputAction.LeftUp)]);
+
+        Assert.Single(_writes);
+        Assert.Empty(_pauses);
     }
 
     [Fact]

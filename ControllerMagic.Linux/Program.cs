@@ -8,8 +8,6 @@ namespace ControllerMagic;
 
 internal static class Program
 {
-    private const string SingleInstanceName = "ControllerMagic";
-
     private static int Main()
     {
         try
@@ -25,11 +23,6 @@ internal static class Program
 
     private static int Run()
     {
-        // A second start quietly exits, as on Windows.
-        using var instance = SingleInstanceLock.TryAcquire(SingleInstanceName);
-        if (instance is null)
-            return 0;
-
         var log = AppLog.Default;
         var reporter = new UnhandledExceptionReporter(log, TimeProvider.System, _ =>
             Console.Error.WriteLine($"Controller Magic crashed. Details are in {log.FilePath}"));
@@ -39,6 +32,11 @@ internal static class Program
             log.Error("Unobserved task exception", e.Exception);
             e.SetObserved();
         };
+
+        // A second start quietly exits, as on Windows.
+        using var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path);
+        if (instance is null)
+            return 0;
 
         string? version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         log.Info($"Controller Magic {version} for Linux starting from {Environment.ProcessPath}");
@@ -61,7 +59,7 @@ internal static class Program
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
 
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write));
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep));
         poller.Start();
         stop.Wait();
         poller.Stop();

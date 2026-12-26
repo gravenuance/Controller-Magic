@@ -1,7 +1,7 @@
 namespace ControllerMagic;
 
 // Turns the app's input into kernel input events. Poll thread only.
-internal sealed class UinputDesktopInput(UinputDesktopInput.EventWriter write) : IDesktopInput
+internal sealed class UinputDesktopInput(UinputDesktopInput.EventWriter write, Action<TimeSpan> pause) : IDesktopInput
 {
     // Throws IOException when the kernel doesn't take the events.
     internal delegate void EventWriter(ReadOnlySpan<EvdevEvent> events);
@@ -13,6 +13,10 @@ internal sealed class UinputDesktopInput(UinputDesktopInput.EventWriter write) :
     private const int MaxEventsPerInput = 3;
 
     private const int WheelNotch = 120;
+
+    // libinput, which most desktops read input through, takes a click under 25 ms for a worn switch
+    // bouncing, and reports its release that much later.
+    private static readonly TimeSpan ClickSettleTime = TimeSpan.FromMilliseconds(30);
 
     private int _verticalRemainder;
     private int _horizontalRemainder;
@@ -27,11 +31,20 @@ internal sealed class UinputDesktopInput(UinputDesktopInput.EventWriter write) :
             ? stackalloc EvdevEvent[StackBatch * MaxEventsPerInput]
             : new EvdevEvent[inputs.Length * MaxEventsPerInput];
         int count = 0;
-        foreach (var input in inputs)
+        for (int i = 0; i < inputs.Length; i++)
         {
-            count += Translate(input, events[count..]);
+            count += Translate(inputs[i], events[count..]);
             // One sync each: a press and its release in one group could be read as nothing happening.
             events[count++] = Evdev.Sync;
+
+            // What follows a click in one batch is the release of its modifier, which must outlast it.
+            if (inputs[i].Action is InputAction.LeftUp or InputAction.RightUp && i < inputs.Length - 1)
+            {
+                if (!TryWrite(events[..count]))
+                    return false;
+                pause(ClickSettleTime);
+                count = 0;
+            }
         }
 
         return TryWrite(events[..count]);
