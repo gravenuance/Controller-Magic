@@ -16,15 +16,20 @@ internal sealed class LinuxVolume(SoundServer server) : ISystemVolume
     // As far as one press of a volume key goes in GNOME.
     private const int StepSize = SoundServer.FullVolume * 6 / 100;
 
+    // The output as it was before it went silent: at 0 its channels no longer show the balance.
+    private Sink? _lastAudible;
+
     public IVolumeEndpoint Open()
     {
         string name = server.DefaultSinkName();
         var sink = server.Sinks().FirstOrDefault(sink => sink.Name == name)
             ?? throw new InvalidOperationException("no default sound output");
-        return new Endpoint(server, sink);
+        if (sink.Volumes.Any(volume => volume > 0))
+            _lastAudible = sink;
+        return new Endpoint(server, sink, _lastAudible?.Name == name ? _lastAudible.Volumes : sink.Volumes);
     }
 
-    private sealed class Endpoint(SoundServer server, Sink sink) : IVolumeEndpoint
+    private sealed class Endpoint(SoundServer server, Sink sink, IReadOnlyList<int> balance) : IVolumeEndpoint
     {
         private IReadOnlyList<int> _volumes = sink.Volumes;
         private bool _muted = sink.IsMuted;
@@ -43,7 +48,8 @@ internal sealed class LinuxVolume(SoundServer server) : ISystemVolume
             };
 
             // In proportion, so the balance between left and right stays.
-            int[] volumes = [.. _volumes.Select(volume => before == 0 ? after : (int)((long)volume * after / before))];
+            int loudest = balance.Max();
+            int[] volumes = [.. balance.Select(volume => loudest == 0 ? after : (int)((long)volume * after / loudest))];
             server.SetVolumes(sink.Name, volumes);
             _volumes = volumes;
         }

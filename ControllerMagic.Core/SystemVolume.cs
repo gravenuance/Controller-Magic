@@ -43,6 +43,24 @@ internal sealed class VolumeStepper(ISystemVolume volume)
             report(TryStep(step));
     }
 
+    // For a held button: skipped while another step is still running, so a slow sound system can't build
+    // up a queue that keeps changing the volume after the button is let go.
+    public void Repeat(VolumeStep step, Action<VolumeLevel?> report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (!_gate.TryEnter())
+            return;
+
+        try
+        {
+            report(TryStep(step));
+        }
+        finally
+        {
+            _gate.Exit();
+        }
+    }
+
     private VolumeLevel? TryStep(VolumeStep step)
     {
         try

@@ -88,7 +88,7 @@ Still to be seen on a real desktop: how the desktop's own pointer acceleration f
 
 `SoundServer` runs `pactl`, which every Ubuntu desktop has and which works with PipeWire and PulseAudio alike. The desktop script checks it on a real sound server with two outputs that play to nowhere.
 
-- **A step sets every channel's volume itself.** `pactl set-sink-volume +6%` would set all channels to one volume, which loses the balance, and would go over 100%.
+- **A step sets every channel's volume itself.** `pactl set-sink-volume +6%` adds the same amount to each, which shifts the balance, and goes over 100%.
 - **Sockets with nothing plugged in are left out.** A graphics card can list an output for each of its sockets; `pactl` marks the port "not available".
 - **Only outputs that the sound card's current profile offers are listed.** On some computers HDMI and the speakers belong to one card with a profile for each; switching between those needs the desktop's own settings.
 

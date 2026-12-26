@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -11,9 +10,6 @@ internal sealed record Sink(string Name, string Description, bool IsConnected, b
 internal sealed partial class SoundServer(Func<IReadOnlyList<string>, string> pactl)
 {
     public const int FullVolume = 65536;
-
-    // The full path, because .NET looks for a bare name in the app's and the current folder first.
-    private const string PactlPath = "/usr/bin/pactl";
 
     // What the sound server lists when there is no real output.
     private const string PlaceholderSink = "auto_null";
@@ -29,7 +25,7 @@ internal sealed partial class SoundServer(Func<IReadOnlyList<string>, string> pa
     private static partial Regex ChannelVolume { get; }
 
     public SoundServer()
-        : this(RunPactl)
+        : this(arguments => SystemCommand.Run("/usr/bin/pactl", arguments, Timeout))
     {
     }
 
@@ -73,27 +69,5 @@ internal sealed partial class SoundServer(Func<IReadOnlyList<string>, string> pa
     {
         string start = $"\t{name}: ";
         return lines.FirstOrDefault(line => line.StartsWith(start, StringComparison.Ordinal))?[start.Length..];
-    }
-
-    private static string RunPactl(IReadOnlyList<string> arguments)
-    {
-        var start = new ProcessStartInfo(PactlPath, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
-        // In the user's language the fields have other names.
-        start.Environment["LC_ALL"] = "C.UTF-8";
-
-        ProcessTextOutput result;
-        try
-        {
-            result = Process.RunAndCaptureText(start, Timeout);
-        }
-        catch (TimeoutException ex)
-        {
-            throw new InvalidOperationException($"pactl {arguments[0]} didn't answer in time", ex);
-        }
-
-        if (result.ExitStatus.ExitCode != 0)
-            throw new InvalidOperationException($"pactl {string.Join(' ', arguments)} failed: {result.StandardError.Trim()}");
-
-        return result.StandardOutput;
     }
 }

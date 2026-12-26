@@ -64,6 +64,43 @@ public class VolumeStepperTests
         Assert.Equal([null], StepAndCollect(volume, VolumeStep.Down));
     }
 
+    [Fact]
+    public async Task Repeat_WhileAStepIsRunning_IsSkipped()
+    {
+        var volume = new FakeVolume();
+        var stepper = new VolumeStepper(volume);
+        var running = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var reported = new List<VolumeLevel?>();
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = Task.Run(() => stepper.Step(VolumeStep.Up, _ =>
+        {
+            running.SetResult();
+            release.Task.Wait(ct);
+        }), ct);
+        await running.Task.WaitAsync(ct);
+        var repeat = Task.Run(() => stepper.Repeat(VolumeStep.Up, reported.Add), ct);
+        await Task.WhenAny(repeat, Task.Delay(1000, ct));
+        bool returnedAtOnce = repeat.IsCompleted;
+        release.SetResult();
+        await Task.WhenAll(first, repeat).WaitAsync(ct);
+
+        Assert.True(returnedAtOnce);
+        Assert.Empty(reported);
+        Assert.Equal(0.52f, volume.Scalar, 0.001f);
+    }
+
+    [Fact]
+    public void Repeat_NothingRunning_Steps()
+    {
+        var reported = new List<VolumeLevel?>();
+
+        new VolumeStepper(new FakeVolume()).Repeat(VolumeStep.Up, reported.Add);
+
+        Assert.Equal([new VolumeLevel(52, Muted: false)], reported);
+    }
+
     // Regression: the level was reported after the lock, so overlapping repeats could show an older level last.
     [Fact]
     public async Task Step_ANewStepWaitsUntilThePreviousOneHasReported()

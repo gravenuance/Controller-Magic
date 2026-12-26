@@ -132,6 +132,34 @@ public class LinuxSoundTests
     }
 
     [Fact]
+    public void StepUp_AfterSteppingDownToSilence_BringsTheBalanceBack()
+    {
+        var volume = new LinuxVolume(Server);
+        var stepper = new VolumeStepper(volume);
+        _sinks = SinkText(Speakers, "Built-in Audio", 3000, 1500);
+        stepper.Step(VolumeStep.Down, _ => { });
+        _sinks = SinkText(Speakers, "Built-in Audio", 0, 0);
+
+        stepper.Step(VolumeStep.Up, _ => { });
+
+        Assert.Equal([$"set-sink-volume {Speakers} 0 0", $"set-sink-volume {Speakers} 3932 1966"], _changes);
+    }
+
+    [Fact]
+    public void StepUp_AnotherOutputWasSilenced_DoesNotTakeItsBalance()
+    {
+        var stepper = new VolumeStepper(new LinuxVolume(Server));
+        _sinks = SinkText(Speakers, "Built-in Audio", 3000, 1500);
+        stepper.Step(VolumeStep.Down, _ => { });
+        _default = Television;
+        _sinks = SinkText(Television, "TV", 0, 0);
+
+        stepper.Step(VolumeStep.Up, _ => { });
+
+        Assert.Equal($"set-sink-volume {Television} 3932 3932", _changes[^1]);
+    }
+
+    [Fact]
     public void StepUp_Muted_Unmutes()
     {
         _sinks = SinkText(Speakers, "Built-in Audio", 32768, 32768, mute: "yes");
