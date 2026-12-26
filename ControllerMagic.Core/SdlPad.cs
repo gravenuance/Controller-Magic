@@ -44,7 +44,7 @@ internal sealed unsafe class SdlPad : IDisposable
         _gamepad = gamepad;
         Id = id;
         Connection = new PadConnection(SDL_GetGamepadName(gamepad) ?? "unnamed", TryGetDeviceIdentity(gamepad), serial);
-        BluetoothAddress = IdlePowerOff.ParseBluetoothAddress(SDL_GetGamepadSerial(gamepad));
+        BluetoothAddress = FindBluetoothAddress(SDL_GetGamepadSerial(gamepad), Connection.Identity?.InterfacePath, LinuxInputDevice.ClassFolder);
 
         var type = SDL_GetGamepadType(gamepad);
         _isDualSense = type == SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5;
@@ -59,7 +59,7 @@ internal sealed unsafe class SdlPad : IDisposable
 
     public PadConnection Connection { get; }
 
-    // Null when SDL gives no address (e.g. a pad that doesn't report one as its serial).
+    // Null for a pad that doesn't report one.
     public ulong? BluetoothAddress { get; }
 
     public bool HasOwnPath =>
@@ -196,6 +196,10 @@ internal sealed unsafe class SdlPad : IDisposable
     private static bool TryEnableReportStamp(SDL_Gamepad* gamepad) =>
         SDL_GamepadHasSensor(gamepad, SDL_SensorType.SDL_SENSOR_ACCEL)
         && SDL_SetGamepadSensorEnabled(gamepad, SDL_SensorType.SDL_SENSOR_ACCEL, true);
+
+    internal static ulong? FindBluetoothAddress(string? serial, string? devicePath, string classFolder) =>
+        IdlePowerOff.ParseBluetoothAddress(serial)
+            ?? IdlePowerOff.ParseBluetoothAddress(LinuxInputDevice.UniqueId(devicePath, classFolder));
 
     private static PhysicalDeviceIdentity? TryGetDeviceIdentity(SDL_Gamepad* gamepad)
     {

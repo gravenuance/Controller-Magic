@@ -61,7 +61,7 @@
 
         private readonly TouchpadGate _touchpadGate = new(TimeProvider.System, TouchpadGate.DefaultQuietTime);
 
-        // Set by the tray's Pause item; the poll thread stands down on its next tick.
+        // Set when the user pauses the app; the poll thread stands down on its next tick.
         public volatile bool Paused;
 
         public bool KeyboardMode => _keyboardMode;
@@ -333,7 +333,7 @@
             return PausedPollIntervalMs;
         }
 
-        // The tray's Pause: the pad behaves as if this app weren't running until it is resumed.
+        // Pause: the pad behaves as if this app weren't running until it is resumed.
         internal void StandDownForPause()
         {
             if (_keyboardMode)

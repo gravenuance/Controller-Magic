@@ -7,7 +7,7 @@ namespace ControllerMagic;
 internal static class NotOnLinuxYet
 {
     public const string Features =
-        "the keyboard wheel, the shortcuts for videos and streaming services, switching an idle controller off, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
+        "the keyboard wheel, the shortcuts for videos and streaming services, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
 }
 
 internal sealed class NoForegroundWindow : IForegroundWindow
@@ -46,11 +46,6 @@ internal sealed class NoDesktopWindows : IDesktopWindows
     public void MoveToMonitor(nint window, nint monitor)
     {
     }
-}
-
-internal sealed class NoPowerOff : IControllerPowerOff
-{
-    public bool TryPowerOff(ulong bluetoothAddress) => false;
 }
 
 internal sealed class NoHidHide : IHidHide

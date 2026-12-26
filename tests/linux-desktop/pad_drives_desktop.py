@@ -1,11 +1,12 @@
 """Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, and
 what happens to the volume and sound output.
 
-Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, and pactl. It changes
+Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl and killall. It changes
 the test user's home folder and udev's runtime rules, so run it only in a throwaway system:
     python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
 Exits 0 when every check holds.
 """
+import os
 import pwd
 import re
 import select
@@ -35,6 +36,7 @@ RUNTIME = Path("/run/controllermagic-test")
 ENVIRONMENT = {"HOME": str(HOME), "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(RUNTIME)}
 AS_USER = ["setpriv", "--reuid", USER, "--regid", USER, "--init-groups"]
 WAIT = 10
+CLICK = [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)]
 failures = []
 
 
@@ -55,6 +57,10 @@ def wait_for(condition: Callable[[], object], seconds: float = WAIT) -> object:
 
 def becomes(read_value: Callable[[], object], expected: object) -> bool:
     return bool(wait_for(lambda: read_value() == expected, 2))
+
+
+def logged(text: str) -> bool:
+    return bool(wait_for(lambda: text in LOG.read_text(encoding="utf-8"), 5))
 
 
 def give_access() -> None:
@@ -190,7 +196,7 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("with a whole notch for every 120 steps", notches == fine // 120, notches)
     settle(device)
 
-    check("A is the left button", press(pad, device, e.BTN_SOUTH) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
+    check("A is the left button", press(pad, device, e.BTN_SOUTH) == CLICK)
     check("X is the right button", press(pad, device, e.BTN_X) == [(e.BTN_RIGHT, 1), (e.BTN_RIGHT, 0)])
     check("Start is Enter", press(pad, device, e.BTN_START) == [(e.KEY_ENTER, 1), (e.KEY_ENTER, 0)])
     check("the right stick's button is Ctrl+click", press(pad, device, e.BTN_THUMBR) ==
@@ -198,7 +204,7 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
 
 
     press(pad, device, e.BTN_THUMBL)
-    check("the left stick's button leaves the mouse working", press(pad, device, e.BTN_SOUTH) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
+    check("the left stick's button leaves the mouse working", press(pad, device, e.BTN_SOUTH) == CLICK)
 
 
 def hold(pad: evdev.UInput, trigger: int, direction: int, seconds: float = 0.1) -> None:
@@ -227,9 +233,57 @@ def check_sound(pad: evdev.UInput) -> None:
 
     hold(pad, e.ABS_RZ, 1)
     check("R2 and D-pad down switch to the other output", becomes(default_output, "tv"))
-    check("the log has its name", bool(wait_for(lambda: "switched sound output to 'TV é'" in LOG.read_text(encoding="utf-8"), 5)))
+    check("the log has its name", logged("switched sound output to 'TV é'"))
     hold(pad, e.ABS_RZ, -1)
     check("and up switches back", becomes(default_output, "desk"))
+
+
+def ask(signal_name: str) -> None:
+    """Sends the signal the way the user would."""
+    subprocess.run([*AS_USER, "killall", f"-{signal_name}", APP.name], check=True)
+
+
+def check_pause(pad: evdev.UInput, device: evdev.InputDevice) -> None:
+    set_pad(pad, e.EV_KEY, e.BTN_SOUTH, 1)
+    held = read(device, 2, lambda event: event.type == e.EV_KEY)
+    ask("USR1")
+    check("the pause signal pauses it", logged("Paused"))
+    check("and releases a held mouse button", keys(held + read(device, 0.5)) == CLICK)
+    set_pad(pad, e.EV_KEY, e.BTN_SOUTH, 0)
+    check("paused, it leaves the pad alone", press(pad, device, e.BTN_SOUTH) == [])
+    ask("USR1")
+    check("a second one resumes it", logged("Resumed"))
+    read(device, 0.5)  # It looks every 250 ms while paused.
+    check("and the pad works again", press(pad, device, e.BTN_SOUTH) == CLICK)
+
+
+def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
+    ask("USR2")
+    check("the restart signal ends it", app.wait(WAIT) == 0)
+    device = wait_for(find_device)
+    check("and starts a new copy", bool(device))
+    if not device:
+        return
+    check("which the pad drives", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
+    copy = int(subprocess.run(["pidof", APP.name], stdout=subprocess.PIPE, text=True, check=True).stdout)
+    os.kill(copy, signal.SIGUSR2)
+    os.kill(copy, signal.SIGTERM)
+    check("ending it while it restarts", wait_for(lambda: not Path(f"/proc/{copy}").exists(), 5) is True)
+    time.sleep(1)
+    check("leaves no new copy", subprocess.run(["pidof", APP.name], stdout=subprocess.DEVNULL).returncode == 1)
+
+
+def check_failed_restart() -> None:
+    """As after the app was removed while it ran."""
+    app = start()
+    moved = APP.with_name("moved")
+    if not wait_for(find_device):
+        raise RuntimeError("the app didn't start")
+    APP.rename(moved)
+    app.send_signal(signal.SIGUSR2)
+    check("a restart without the program exits with an error", app.wait(WAIT) == 1)
+    moved.rename(APP)
+    check("and logs it", "Couldn't start again" in LOG.read_text(encoding="utf-8"))
 
 
 def check_unwritable_cache() -> None:
@@ -288,6 +342,7 @@ def main() -> None:
     check_device(device)
     check_input(pad, device)
     check_sound(pad)
+    check_pause(pad, device)
     settle(device)
     check_files(before)
 
@@ -300,7 +355,7 @@ def main() -> None:
     app.send_signal(signal.SIGTERM)
     released = read(device, 2)
     check("the logout signal ends it", app.wait(WAIT) == 0)
-    check("and releases a held mouse button", keys(held + released) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)], keys(held + released))
+    check("and releases a held mouse button", keys(held + released) == CLICK, keys(held + released))
     check("and its device is gone", wait_for(lambda: not find_device(), 2) is True)
     check("the log says so", "Controller Magic stopped" in LOG.read_text())
 
@@ -310,12 +365,12 @@ def main() -> None:
     killed.wait()
     after_kill = start()
     check("also after being killed", bool(wait_for(lambda: after_kill.poll() is None and find_device(), 5)))
-    after_kill.terminate()
-    after_kill.wait(WAIT)
+    check_restart(after_kill, pad)
 
     log = LOG.read_text()
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
+    check_failed_restart()
     check_unwritable_cache()
     for server in sound:
         server.terminate()

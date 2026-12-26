@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace ControllerMagic;
@@ -22,6 +23,10 @@ internal static class SystemCommand
         catch (TimeoutException ex)
         {
             throw new InvalidOperationException($"{command} didn't answer in time", ex);
+        }
+        catch (Win32Exception ex)
+        {
+            throw new InvalidOperationException($"{command} couldn't be started", ex);
         }
 
         if (result.ExitStatus.ExitCode != 0)

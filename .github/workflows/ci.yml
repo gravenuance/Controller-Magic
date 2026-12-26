@@ -48,6 +48,11 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
+      - name: Install what the Linux tests need
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends acl dbus pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev wireplumber
+
       # These also restore (locked, as CI=true) and build with warnings as errors.
       - name: Test the core (Release)
         run: dotnet test --project tests/ControllerMagic.Core.Tests -c Release
@@ -62,8 +67,6 @@ jobs:
       # The script clears its user's folders, so it gets a user of its own.
       - name: Drive a virtual mouse and the volume with a virtual pad
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends acl pipewire pipewire-pulse pulseaudio-utils python3-evdev wireplumber
           sudo modprobe uinput
           sudo useradd --create-home tester
           sudo cp -r "$RUNNER_TEMP/app" /opt/controller-magic
