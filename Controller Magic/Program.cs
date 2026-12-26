@@ -2,13 +2,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-// Every P/Invoke this project declares itself (ControllerPoller, InputEmulator,
-// KeyboardOverlayForm) targets a real Windows system DLL (user32.dll, winmm.dll, dwmapi.dll) by
-// bare name. Without this, the default P/Invoke search order checks the app's own directory
-// before System32 - and since this app ships as a self-contained single-file exe that people may
-// run from anywhere (a Downloads folder, a shared drive), a same-named malicious DLL planted
-// alongside it would load instead of the real one. This only affects P/Invokes declared in this
-// assembly; SDL3-CS's own P/Invokes to its bundled native SDL3.dll are unaffected.
+// Every P/Invoke this project declares itself (Win32DesktopInput, Win32ForegroundWindow,
+// KeyboardOverlayForm and others) targets a real Windows system DLL (user32.dll, winmm.dll,
+// dwmapi.dll) by bare name. Without this, the default P/Invoke search order checks the app's own
+// directory before System32 - and since this app ships as a self-contained single-file exe that
+// people may run from anywhere (a Downloads folder, a shared drive), a same-named malicious DLL
+// planted alongside it would load instead of the real one. This only affects P/Invokes declared in
+// this assembly; SDL3-CS's own P/Invokes to its bundled native SDL3.dll are unaffected.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace ControllerMagic

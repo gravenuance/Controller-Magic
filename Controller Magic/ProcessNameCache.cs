@@ -40,7 +40,7 @@ internal sealed class ProcessNameCache
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
         {
-            AppLog.Default.Warning($"FullscreenHelper: can't read the name of foreground process {pid}", ex);
+            AppLog.Default.Warning($"ProcessNameCache: can't read the name of foreground process {pid}", ex);
             return null;
         }
     }

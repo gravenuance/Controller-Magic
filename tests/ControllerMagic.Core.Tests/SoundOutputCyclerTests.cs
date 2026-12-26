@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Xunit;
 
 namespace ControllerMagic.Tests;
@@ -108,25 +107,5 @@ public sealed class SoundOutputCyclerTests
 
         Assert.Null(_cycler.Cycle(CycleDirection.Next));
         Assert.Equal(Headphones.Id, _outputs.Default);
-    }
-
-    private sealed class FakeSoundOutputs : ISoundOutputs
-    {
-        public List<SoundOutput> Devices { get; } = [];
-        public string? Default { get; set; }
-        public bool RefuseSet { get; set; }
-        public int SetCalls { get; private set; }
-
-        public IReadOnlyList<SoundOutput> Active() => [.. Devices];
-
-        public string? DefaultId() => Default;
-
-        public void SetDefault(string id)
-        {
-            SetCalls++;
-            if (RefuseSet)
-                throw Marshal.GetExceptionForHR(unchecked((int)0x80070005))!; // E_ACCESSDENIED
-            Default = id;
-        }
     }
 }

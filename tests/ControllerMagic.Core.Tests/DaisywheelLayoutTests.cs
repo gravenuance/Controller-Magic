@@ -38,14 +38,14 @@ public class DaisywheelLayoutTests
     public static TheoryData<int, int, int> Entries()
     {
         var data = new TheoryData<int, int, int>();
-        var layout = ControllerPoller.KeyboardLayout;
+        var layout = Daisywheel.Layout;
         for (int layer = 0; layer < layout.GetLength(0); layer++)
         {
             for (int sector = 0; sector < layout.GetLength(1); sector++)
             {
                 for (int slot = 0; slot < layout.GetLength(2); slot++)
                 {
-                    if (layout[layer, sector, slot].Vk != 0)
+                    if (layout[layer, sector, slot].Key != VirtualKey.None)
                         data.Add(layer, sector, slot);
                 }
             }
@@ -58,17 +58,17 @@ public class DaisywheelLayoutTests
     [MemberData(nameof(Entries))]
     public void Entry_TypesTheCharacterItShows_OnAUsLayout(int layer, int sector, int slot)
     {
-        var entry = ControllerPoller.KeyboardLayout[layer, sector, slot];
+        var entry = Daisywheel.Layout[layer, sector, slot];
 
         Assert.True(UsLayout.TryGetValue(entry.Display, out var expected), $"'{entry.Display}' is not on the US layout");
-        Assert.Equal(expected.Vk, entry.Vk);
+        Assert.Equal(expected.Vk, (ushort)entry.Key);
         Assert.Equal(expected.Shift, entry.HasMod);
     }
 
     [Fact]
     public void SlotCarriedIntoASectorWithFewerEntries_StillNamesAKey()
     {
-        var layout = ControllerPoller.KeyboardLayout;
+        var layout = Daisywheel.Layout;
         for (int layer = 0; layer < layout.GetLength(0); layer++)
         {
             for (int sector = 0; sector < layout.GetLength(1); sector++)
@@ -77,7 +77,7 @@ public class DaisywheelLayoutTests
                 {
                     int slot = ControllerPoller.ClampSlot(layer, sector, carried);
 
-                    Assert.NotEqual(0, layout[layer, sector, slot].Vk);
+                    Assert.NotEqual(VirtualKey.None, layout[layer, sector, slot].Key);
                 }
             }
         }

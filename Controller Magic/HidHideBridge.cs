@@ -1,25 +1,8 @@
 namespace ControllerMagic;
 
-internal enum BlockResult
-{
-    AlreadyBlocked,
-    NewlyBlocked,
-    Failed,
-}
-
 // Drives the HidHide driver: cloaks the physical controller from every process except this app, so
 // Xbox Game Bar and Steam never see a Guide-button press on it at all - there's no config flag
 // either exposes to disable that, so this is the only reliable fix.
-// The HidHide operations passthrough needs, so its state machine can run against a fake in tests.
-internal interface IHidHide
-{
-    bool IsInstalled { get; }
-    void EnsureAppAllowListed();
-    BlockResult BlockDevice(string deviceInterfacePath);
-    // False when HidHide didn't take the change.
-    bool SetCloakingEnabled(bool enabled);
-}
-
 internal sealed class HidHideBridge : IHidHide
 {
     public bool IsInstalled

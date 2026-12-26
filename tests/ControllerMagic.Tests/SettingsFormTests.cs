@@ -21,7 +21,7 @@ public sealed class SettingsFormTests
     [Fact]
     public void Build_HasOnePageForEveryNavigationItem_AndShowsOnlyTheSavedOne()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
 
         var nav = Assert.Single(Descendants<NavList>(form));
@@ -36,7 +36,7 @@ public sealed class SettingsFormTests
     [Fact]
     public void SelectingAPage_ShowsThatPageAndRemembersIt()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
         var nav = Assert.Single(Descendants<NavList>(form));
 
@@ -61,7 +61,7 @@ public sealed class SettingsFormTests
     [Fact]
     public async Task HidHideInstall_WindowHiddenAfterApproval_StillSavesTheChoiceAndRefreshesDrivers()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
         using var toggle = new ToggleSwitch { Checked = true };
         DetachWinFormsContext();
@@ -111,7 +111,7 @@ public sealed class SettingsFormTests
     [Fact]
     public async Task StartupToggle_WhenTurningOffFails_KeepsTheSavedSettingAndRestoresTheSwitch()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
         using var toggle = new ToggleSwitch { Checked = false };
         DetachWinFormsContext();
@@ -136,7 +136,7 @@ public sealed class SettingsFormTests
     [Fact]
     public async Task StartupToggle_WhenTurningOffSucceeds_SavesTheSetting()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
         using var toggle = new ToggleSwitch { Checked = false };
         DetachWinFormsContext();
@@ -160,7 +160,7 @@ public sealed class SettingsFormTests
     [Fact]
     public void Window_IsAsTallAsItsTallestPage_SoNoPageNeedsToScroll()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = WindowsPoller.Create();
         using var form = new SettingsForm(poller);
 
         var host = Assert.Single(Descendants<NavList>(form)).Parent!.Controls.OfType<Panel>().Single(panel => panel.AccessibleName == "Settings page");

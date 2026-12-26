@@ -9,7 +9,7 @@ internal enum PassthroughNotice
 internal readonly record struct PassthroughTarget(bool Hiding, bool BlockConnections);
 
 // Sits alongside ControllerPoller's existing read path (SDL -> PadState): while active, the
-// real pad is cloaked (via HidHideBridge) from everything but this app, so only the app's own
+// real pad is cloaked (via IHidHide) from everything but this app, so only the app's own
 // bindings act on it and Steam's Guide button can't open Big Picture. A fullscreen game suspends
 // this, un-hiding the pad so the game reads it directly.
 internal sealed class GamepadPassthroughController
@@ -58,25 +58,16 @@ internal sealed class GamepadPassthroughController
     private const uint UserObjectSafetyThreshold = 5000;
     private bool _thresholdLogged;
 
-    public GamepadPassthroughController()
-        : this(new HidHideBridge(), TimeProvider.System,
-            () => AppSettings.Instance.UseHidHide, action => Task.Run(action), DriverDependency.Detect)
-    {
-    }
-
-    internal GamepadPassthroughController(
-        IHidHide hidHide, TimeProvider clock,
-        Func<bool> settingOn, Func<Action, Task> runInBackground, Func<IHidHide, DriverStatus> detectDrivers)
-        : this(hidHide, clock, settingOn, runInBackground, detectDrivers, ResourceUsageMonitor.GetUserObjectCount)
-    {
-    }
+    // Logs the process's window-handle counts, so a leak shows which transition it came with.
+    private readonly Action<string> _logResourceUsage;
 
     internal GamepadPassthroughController(
         IHidHide hidHide, TimeProvider clock,
         Func<bool> settingOn, Func<Action, Task> runInBackground, Func<IHidHide, DriverStatus> detectDrivers,
-        Func<uint> userObjectCount)
+        Func<uint> userObjectCount, Action<string> logResourceUsage)
     {
         _userObjectCount = userObjectCount;
+        _logResourceUsage = logResourceUsage;
         _hidHide = hidHide;
         _clock = clock;
         _settingOn = settingOn;
@@ -314,7 +305,7 @@ internal sealed class GamepadPassthroughController
 
         try
         {
-            ResourceUsageMonitor.LogSnapshot($"before-transition {current} -> {target}");
+            _logResourceUsage($"before-transition {current} -> {target}");
 
             if (target.Hiding && !current.Hiding)
                 _hidHide.EnsureAppAllowListed();
@@ -323,7 +314,7 @@ internal sealed class GamepadPassthroughController
 
             SetCloaked(target.Hiding);
 
-            ResourceUsageMonitor.LogSnapshot("after-transition");
+            _logResourceUsage("after-transition");
         }
         catch (Exception ex)
         {

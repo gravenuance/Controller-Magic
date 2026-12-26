@@ -23,6 +23,6 @@ dotnet_diagnostic.CA1308.severity = none
 # calls, the top-level fatal-exception handler itself. Reviewed individually; all intentional.
 dotnet_diagnostic.CA1031.severity = none
 
-# CA1814 (multidimensional array): Daisywheel/KeyboardLayout is a fixed 3x8x4 lookup table - a
+# CA1814 (multidimensional array): Daisywheel.Layout is a fixed 3x8x4 lookup table - a
 # jagged array would trade a compact literal for ~24 nested array allocations for no gain.
 dotnet_diagnostic.CA1814.severity = none

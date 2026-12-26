@@ -9,7 +9,7 @@ public class ControllerPollerFullscreenTests
     public void StandDownForFullscreen_WhilePassthroughActive_UncloaksTheRealPad()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         harness.TickWithPad();
 
         poller.StandDownForFullscreen();

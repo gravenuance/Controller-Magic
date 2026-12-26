@@ -178,17 +178,4 @@ public sealed class IdlePowerOffTests
     [InlineData("0c:27:56:8b:22:03:44")]
     public void ParseBluetoothAddress_AnythingElse_IsNull(string? serial) =>
         Assert.Null(IdlePowerOff.ParseBluetoothAddress(serial));
-
-    private sealed class FakePowerOff : IControllerPowerOff
-    {
-        public List<ulong> Calls { get; } = [];
-
-        public bool Succeeds { get; set; } = true;
-
-        public bool TryPowerOff(ulong bluetoothAddress)
-        {
-            Calls.Add(bluetoothAddress);
-            return Succeeds;
-        }
-    }
 }

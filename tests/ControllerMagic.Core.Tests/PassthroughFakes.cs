@@ -101,7 +101,8 @@ internal sealed class PassthroughHarness
     {
         Controller = new GamepadPassthroughController(
             HidHide, Clock, () => SettingOn, Runner.Run,
-            _ => new DriverStatus(HidHideInstalled, NetworkAvailable: true));
+            _ => new DriverStatus(HidHideInstalled, NetworkAvailable: true),
+            userObjectCount: () => 0, logResourceUsage: _ => { });
     }
 
     public void TickWithPad() => Controller.Tick([Pad]);
