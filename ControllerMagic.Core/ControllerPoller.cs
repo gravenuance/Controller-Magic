@@ -734,7 +734,11 @@
 
         // Off the poll thread: Windows can take a moment to switch, and the cursor mustn't stall meanwhile.
         private void CycleSoundOutput(CycleDirection direction) => _ = Task.Run(() =>
-            SoundOutputChanged?.Invoke(_soundOutputs.Cycle(direction)));
+        {
+            // Not inside the call: without a listener, ?. would skip the switch as well.
+            var chosen = _soundOutputs.Cycle(direction);
+            SoundOutputChanged?.Invoke(chosen);
+        });
 
         internal void ProcessKeyboardMode(PadState pad)
         {
