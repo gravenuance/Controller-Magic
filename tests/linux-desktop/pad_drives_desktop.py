@@ -71,7 +71,7 @@ def start() -> subprocess.Popen[str]:
 
 
 def pactl(*arguments: str) -> str:
-    return subprocess.run([*AS_USER, "pactl", *arguments], env=ENVIRONMENT, cwd="/", capture_output=True, text=True,
+    return subprocess.run([*AS_USER, "pactl", *arguments], env=ENVIRONMENT, cwd="/", stdout=subprocess.PIPE, text=True,
                           check=True).stdout.strip()
 
 
@@ -91,6 +91,9 @@ def start_sound() -> list[subprocess.Popen[bytes]]:
             raise RuntimeError(f"{name} didn't start")
     for name, description in (("desk", "Desk"), ("tv", "TV é")):
         pactl("load-module", "module-null-sink", f"sink_name={name}", f"sink_properties='device.description=\"{description}\"'")
+    # PipeWire can answer before the new outputs are there.
+    if not wait_for(lambda: {"desk", "tv"} <= set(pactl("list", "short", "sinks").split())):
+        raise RuntimeError("the sound server didn't make the test outputs")
     pactl("set-default-sink", "desk")
     if not becomes(default_output, "desk"):
         raise RuntimeError("the sound server didn't take the default output")
