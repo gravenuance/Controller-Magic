@@ -14,9 +14,10 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
     {
         try
         {
-            bool changed = settings.HasInitializedStartup ? Refresh(settings) : TurnOnFirstTime(settings);
-            if (changed)
-                settings.Save();
+            if (settings.HasInitializedStartup)
+                Refresh(settings);
+            else
+                TurnOnFirstTime(settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -24,27 +25,26 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
         }
     }
 
-    // True when the settings changed.
-    private bool TurnOnFirstTime(AppSettings settings)
+    private void TurnOnFirstTime(AppSettings settings)
     {
         Write(NewEntry());
         settings.HasInitializedStartup = true;
         settings.RunAtStartup = true;
-        return true;
+        settings.Save();
     }
 
-    private bool Refresh(AppSettings settings)
+    private void Refresh(AppSettings settings)
     {
         bool exists = File.Exists(_entryPath);
         if (exists)
             PointAtThisCopy();
 
         if (settings.RunAtStartup == exists)
-            return false;
+            return;
 
         log.Info($"Autostart: starting at login is {(exists ? "on" : "off")}, as {_entryPath} {(exists ? "exists" : "is gone")}");
         settings.RunAtStartup = exists;
-        return true;
+        settings.Save();
     }
 
     // Only the command, so what the desktop or the user added to the entry stays.

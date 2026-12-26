@@ -18,6 +18,20 @@ internal sealed class UnhandledExceptionReporter(AppLog log, TimeProvider clock,
     private int _survivedNoticeShown;
     private int _crashNoticeShown;
 
+    // For the whole life of the process.
+    public void Attach()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => ReportFatal(e.ExceptionObject as Exception);
+
+        // Fire-and-forget Tasks catch the failures they expect; anything else faults the Task and is
+        // logged here, not lost.
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            log.Error("Unobserved task exception", e.Exception);
+            e.SetObserved();
+        };
+    }
+
     public void ReportSurvivable(Exception ex)
     {
         ArgumentNullException.ThrowIfNull(ex);

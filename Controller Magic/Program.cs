@@ -63,15 +63,7 @@ namespace ControllerMagic
             var reporter = new UnhandledExceptionReporter(AppLog.Default, TimeProvider.System, ShowExceptionNotice);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (_, e) => reporter.ReportSurvivable(e.Exception);
-            AppDomain.CurrentDomain.UnhandledException += (_, e) => reporter.ReportFatal(e.ExceptionObject as Exception);
-
-            // Window moves and sound output switches run as fire-and-forget Tasks that catch the
-            // failures they expect; anything else faults the Task and is logged here, not lost.
-            TaskScheduler.UnobservedTaskException += (_, e) =>
-            {
-                AppLog.Default.Error("Unobserved task exception", e.Exception);
-                e.SetObserved();
-            };
+            reporter.Attach();
 
             // Marks where each run begins in the log, and the path it runs from: a run started
             // through a link that's later removed can't load its remaining assemblies.

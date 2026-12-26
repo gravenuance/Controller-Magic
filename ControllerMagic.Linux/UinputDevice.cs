@@ -10,7 +10,7 @@ namespace ControllerMagic;
 internal sealed class UinputDevice : IDisposable
 {
     public const string DevicePath = "/dev/uinput";
-    public const string Name = "Controller Magic";
+    private const string Name = "Controller Magic";
 
     // From linux/uinput.h.
     private const nuint SetEventType = 0x40045564;

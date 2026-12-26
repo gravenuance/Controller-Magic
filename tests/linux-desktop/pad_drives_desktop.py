@@ -107,20 +107,17 @@ def total(events: list[evdev.InputEvent], axis: int) -> int:
     return sum(event.value for event in events if event.type == e.EV_REL and event.code == axis)
 
 
-def press(pad: evdev.UInput, device: evdev.InputDevice, button: int, count: int) -> list[tuple[int, int]]:
-    """Presses the button and returns the key changes that follow, once there are `count` of them."""
-    seen = []
-
-    def enough(event):
-        if event.type == e.EV_KEY:
-            seen.append((event.code, event.value))
-        return len(seen) == count
-
+def press(pad: evdev.UInput, device: evdev.InputDevice, button: int) -> list[tuple[int, int]]:
+    """Presses the button and returns the key changes that follow."""
     set_pad(pad, e.EV_KEY, button, 1)
     time.sleep(0.1)
     set_pad(pad, e.EV_KEY, button, 0)
-    read(device, 2, enough)
-    return seen + keys(read(device, 0.1))
+    return keys(read(device, 0.5))
+
+
+def settle(device: evdev.InputDevice) -> None:
+    """Gives the app time to see the pad's last change, and drops what it sent until then."""
+    read(device, 0.15)
 
 
 def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
@@ -133,14 +130,12 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("and not up or down", total(moves, e.REL_Y) == 0)
     check("smoothly, at about 125 steps a second", rate > 90, rate)
 
-    time.sleep(0.1)
-    read(device, 0.05)
+    settle(device)
     set_pad(pad, e.EV_ABS, e.ABS_Y, -32768)
     moves = read(device, 0.5)
     set_pad(pad, e.EV_ABS, e.ABS_Y, 0)
     check("stick up moves the cursor up", total(moves, e.REL_Y) < 0, total(moves, e.REL_Y))
-    time.sleep(0.1)
-    read(device, 0.05)
+    settle(device)
     check("a stick let go of stops it", not read(device, 0.5))
 
     set_pad(pad, e.EV_ABS, e.ABS_RY, -32768)
@@ -149,13 +144,12 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     fine, notches = total(scroll, e.REL_WHEEL_HI_RES), total(scroll, e.REL_WHEEL)
     check("right stick up scrolls up", fine > 0, fine)
     check("with a whole notch for every 120 steps", notches == fine // 120, notches)
-    time.sleep(0.1)
-    read(device, 0.05)
+    settle(device)
 
-    check("A is the left button", press(pad, device, e.BTN_SOUTH, 2) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
-    check("X is the right button", press(pad, device, e.BTN_X, 2) == [(e.BTN_RIGHT, 1), (e.BTN_RIGHT, 0)])
-    check("Start is Enter", press(pad, device, e.BTN_START, 2) == [(e.KEY_ENTER, 1), (e.KEY_ENTER, 0)])
-    check("the right stick's button is Ctrl+click", press(pad, device, e.BTN_THUMBR, 4) ==
+    check("A is the left button", press(pad, device, e.BTN_SOUTH) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
+    check("X is the right button", press(pad, device, e.BTN_X) == [(e.BTN_RIGHT, 1), (e.BTN_RIGHT, 0)])
+    check("Start is Enter", press(pad, device, e.BTN_START) == [(e.KEY_ENTER, 1), (e.KEY_ENTER, 0)])
+    check("the right stick's button is Ctrl+click", press(pad, device, e.BTN_THUMBR) ==
           [(e.KEY_LEFTCTRL, 1), (e.BTN_LEFT, 1), (e.BTN_LEFT, 0), (e.KEY_LEFTCTRL, 0)])
 
 

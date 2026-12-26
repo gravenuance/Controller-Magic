@@ -45,5 +45,5 @@ internal static class AppPaths
 
     // The XDG specification has a relative value ignored.
     internal static string XdgFolder(string? value, string fallback) =>
-        Path.IsPathFullyQualified(value ?? "") ? value! : fallback;
+        value is not null && Path.IsPathFullyQualified(value) ? value : fallback;
 }

@@ -63,31 +63,23 @@ internal sealed class UinputDesktopInput(UinputDesktopInput.EventWriter write, A
     {
         switch (input.Action)
         {
-            case InputAction.KeyDown:
-                events[0] = Key(Evdev.KeyCode(input.Key), pressed: true);
-                return 1;
-            case InputAction.KeyUp:
-                events[0] = Key(Evdev.KeyCode(input.Key), pressed: false);
-                return 1;
-            case InputAction.LeftDown:
-                events[0] = Key(Evdev.ButtonLeft, pressed: true);
-                return 1;
-            case InputAction.LeftUp:
-                events[0] = Key(Evdev.ButtonLeft, pressed: false);
-                return 1;
-            case InputAction.RightDown:
-                events[0] = Key(Evdev.ButtonRight, pressed: true);
-                return 1;
-            case InputAction.RightUp:
-                events[0] = Key(Evdev.ButtonRight, pressed: false);
-                return 1;
             case InputAction.ScrollVertical:
                 return Scroll(input.Delta, Evdev.RelativeWheelHighRes, Evdev.RelativeWheel, ref _verticalRemainder, events);
             case InputAction.ScrollHorizontal:
                 return Scroll(input.Delta, Evdev.RelativeHorizontalWheelHighRes, Evdev.RelativeHorizontalWheel, ref _horizontalRemainder, events);
-            default:
-                throw new InvalidOperationException($"Unhandled input action {input.Action}");
         }
+
+        events[0] = input.Action switch
+        {
+            InputAction.KeyDown => Key(Evdev.KeyCode(input.Key), pressed: true),
+            InputAction.KeyUp => Key(Evdev.KeyCode(input.Key), pressed: false),
+            InputAction.LeftDown => Key(Evdev.ButtonLeft, pressed: true),
+            InputAction.LeftUp => Key(Evdev.ButtonLeft, pressed: false),
+            InputAction.RightDown => Key(Evdev.ButtonRight, pressed: true),
+            InputAction.RightUp => Key(Evdev.ButtonRight, pressed: false),
+            _ => throw new InvalidOperationException($"Unhandled input action {input.Action}"),
+        };
+        return 1;
     }
 
     private static EvdevEvent Key(ushort code, bool pressed) => new(Evdev.TypeKey, code, pressed ? 1 : 0);

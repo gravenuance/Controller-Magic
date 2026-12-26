@@ -26,12 +26,7 @@ internal static class Program
         var log = AppLog.Default;
         var reporter = new UnhandledExceptionReporter(log, TimeProvider.System, _ =>
             Console.Error.WriteLine($"Controller Magic crashed. Details are in {log.FilePath}"));
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => reporter.ReportFatal(e.ExceptionObject as Exception);
-        TaskScheduler.UnobservedTaskException += (_, e) =>
-        {
-            log.Error("Unobserved task exception", e.Exception);
-            e.SetObserved();
-        };
+        reporter.Attach();
 
         // A second start quietly exits, as on Windows.
         using var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path);
