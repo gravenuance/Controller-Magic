@@ -47,8 +47,8 @@ public class Win32DesktopInputTests
 
         input.Send(batch.AsSpan(0, count));
 
-        ushort[] expected = [0x10, 0x25, 0x25, 0x10, 0x41];
-        Assert.Equal(expected[..count], sent.Select(i => i.U.ki.wVk));
+        (ushort, uint)[] expected = [(0x10, 0), (0x25, 0), (0x25, 2), (0x10, 2), (0x41, 0)];
+        Assert.Equal(expected[..count], sent.Select(i => (i.U.ki.wVk, i.U.ki.dwFlags)));
     }
 
     [Theory]
