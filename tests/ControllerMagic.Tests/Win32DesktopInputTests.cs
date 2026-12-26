@@ -5,6 +5,68 @@ namespace ControllerMagic.Tests;
 
 public class Win32DesktopInputTests
 {
+    private sealed class FakeCursor : ICursor
+    {
+        public Point Position { get; init; }
+
+        public Rectangle VirtualScreen { get; init; } = new(0, 0, 1920, 1080);
+
+        public List<Point> Placed { get; } = [];
+
+        public int KeepDisplayAwakeCalls { get; private set; }
+
+        public void Place(Point position) => Placed.Add(position);
+
+        public void KeepDisplayAwake() => KeepDisplayAwakeCalls++;
+    }
+
+    private static Win32DesktopInput With(FakeCursor cursor) =>
+        new(_ => throw new InvalidOperationException("A cursor move sends no input."), cursor);
+
+    // Regression: absolute SendInput moves landed 1px up/left most of the time, and each move
+    // started from there, so a slight push right crept upwards.
+    [Fact]
+    public void MoveCursor_PutsTheCursorExactlyOnItsPositionPlusTheStep()
+    {
+        var cursor = new FakeCursor { Position = new Point(500, 300) };
+
+        With(cursor).MoveCursor(1, -1);
+
+        Assert.Equal([new Point(501, 299)], cursor.Placed);
+    }
+
+    [Theory]
+    [InlineData(1915, -195, 50, -50, 1919, -200)]
+    [InlineData(-1915, 1075, -50, 50, -1920, 1079)]
+    public void MoveCursor_PastTheVirtualScreensEdge_StopsAtTheEdge(int x, int y, int dx, int dy, int expectedX, int expectedY)
+    {
+        var cursor = new FakeCursor { Position = new Point(x, y), VirtualScreen = new Rectangle(-1920, -200, 3840, 1280) };
+
+        With(cursor).MoveCursor(dx, dy);
+
+        Assert.Equal([new Point(expectedX, expectedY)], cursor.Placed);
+    }
+
+    [Fact]
+    public void MoveCursor_KeepsTheDisplayAwake()
+    {
+        var cursor = new FakeCursor();
+
+        With(cursor).MoveCursor(3, 4);
+
+        Assert.Equal(1, cursor.KeepDisplayAwakeCalls);
+    }
+
+    [Fact]
+    public void MoveCursor_NoScreenToMoveOn_LeavesTheCursorAlone()
+    {
+        var cursor = new FakeCursor { VirtualScreen = Rectangle.Empty };
+
+        With(cursor).MoveCursor(3, 4);
+
+        Assert.Empty(cursor.Placed);
+    }
+
     [Fact]
     public void Input_HasTheNativeLayoutSendInputChecks()
     {
@@ -19,7 +81,7 @@ public class Win32DesktopInputTests
     [InlineData(2u, true)]
     public void Send_IsTrueOnlyWhenWindowsInsertedEveryEvent(uint inserted, bool expected)
     {
-        var input = new Win32DesktopInput(_ => inserted);
+        var input = new Win32DesktopInput(_ => inserted, new FakeCursor());
 
         Assert.Equal(expected, input.Send([new(InputAction.LeftDown), new(InputAction.LeftUp)]));
     }
@@ -35,7 +97,7 @@ public class Win32DesktopInputTests
         {
             sent = inputs.ToArray();
             return (uint)inputs.Length;
-        });
+        }, new FakeCursor());
         InputEvent[] batch =
         [
             new(InputAction.KeyDown, VirtualKey.Shift),

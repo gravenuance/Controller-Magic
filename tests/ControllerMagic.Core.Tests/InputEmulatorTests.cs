@@ -108,35 +108,12 @@ public class InputEmulatorTests
         Assert.Equal([new InputEvent(InputAction.ScrollHorizontal, Delta: 40)], _sink.Batches[1]);
     }
 
-    // Regression: absolute SendInput moves landed 1px up/left most of the time, and each move
-    // started from there, so a slight push right crept upwards.
     [Fact]
-    public void MoveMouse_PutsTheCursorExactlyOnTheCursorPlusTheStep()
+    public void MoveMouse_PassesTheStepOn()
     {
-        _sink.CursorPosition = new Point(500, 300);
+        _input.MoveMouse(1, -2);
 
-        _input.MoveMouse(1, -1);
-
-        Assert.Equal([new Point(501, 299)], _sink.CursorPositionsSet);
+        Assert.Equal([new Point(1, -2)], _sink.CursorSteps);
         Assert.Empty(_sink.Batches);
-    }
-
-    [Fact]
-    public void MoveMouse_PastTheVirtualScreensEdge_StopsAtTheEdge()
-    {
-        _sink.VirtualScreen = new Rectangle(-1920, -200, 3840, 1280);
-        _sink.CursorPosition = new Point(1915, -195);
-
-        _input.MoveMouse(50, -50);
-
-        Assert.Equal([new Point(1919, -200)], _sink.CursorPositionsSet);
-    }
-
-    [Fact]
-    public void MoveMouse_KeepsTheDisplayAwake()
-    {
-        _input.MoveMouse(3, 4);
-
-        Assert.Equal(1, _sink.KeepDisplayAwakeCalls);
     }
 }

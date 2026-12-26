@@ -51,44 +51,24 @@ internal sealed class Win32DesktopInput : IDesktopInput
 
     private static readonly int InputSize = Marshal.SizeOf<INPUT>();
 
-    private const int SM_XVIRTUALSCREEN = 76;
-    private const int SM_YVIRTUALSCREEN = 77;
-    private const int SM_CXVIRTUALSCREEN = 78;
-    private const int SM_CYVIRTUALSCREEN = 79;
-
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, ref INPUT pInputs, int cbSize);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out Point lpPoint);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetCursorPos(int x, int y);
-
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
-
-    private const uint ES_SYSTEM_REQUIRED = 0x00000001;
-    private const uint ES_DISPLAY_REQUIRED = 0x00000002;
-
-    [DllImport("kernel32.dll")]
-    private static extern uint SetThreadExecutionState(uint esFlags);
 
     // Returns how many events were inserted, as SendInput does.
     internal delegate uint NativeSend(ReadOnlySpan<INPUT> inputs);
 
     private readonly NativeSend _send;
+    private readonly ICursor _cursor;
 
     public Win32DesktopInput()
-        : this(static inputs => SendInput((uint)inputs.Length, ref MemoryMarshal.GetReference(inputs), InputSize))
+        : this(static inputs => SendInput((uint)inputs.Length, ref MemoryMarshal.GetReference(inputs), InputSize), new Win32Cursor())
     {
     }
 
-    internal Win32DesktopInput(NativeSend send)
+    internal Win32DesktopInput(NativeSend send, ICursor cursor)
     {
         _send = send;
+        _cursor = cursor;
     }
 
     // The most InputEmulator sends at once.
@@ -152,45 +132,20 @@ internal sealed class Win32DesktopInput : IDesktopInput
         return input;
     }
 
-    public Point CursorPosition => GetCursorPos(out var point) ? point : Point.Empty;
-
-    // Both gates are for the poll thread, which calls these on every cursor move.
-    private static readonly TimeSpan ThrottleInterval = TimeSpan.FromSeconds(1);
-    private readonly IntervalGate _screenRefresh = new(TimeProvider.System, ThrottleInterval);
-    private readonly IntervalGate _keepAwakeThrottle = new(TimeProvider.System, ThrottleInterval);
-    private Rectangle _virtualScreen;
-
-    // Re-read at most once a second: a display change is rare, and a move is made ~125 times a second.
-    public Rectangle VirtualScreen
+    // The cursor is placed rather than moved: relative moves go through Windows' "Enhance pointer
+    // precision" acceleration on top of the stick's own curve, and absolute input lands 1 px short
+    // most of the time, where the next move would start. Placing it isn't input, so the display is
+    // kept awake separately.
+    public void MoveCursor(int dx, int dy)
     {
-        get
-        {
-            if (_screenRefresh.TryEnter())
-            {
-                _virtualScreen = new(
-                    GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
-                    GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
-            }
-
-            return _virtualScreen;
-        }
-    }
-
-    public void SetCursorPosition(Point position) => SetCursorPos(position.X, position.Y);
-
-    private bool _keepAwakeFailureLogged;
-
-    // Without ES_CONTINUOUS this is a one-off reset, so nothing is left held when moves stop.
-    // Once a second is far inside any idle timeout.
-    public void KeepDisplayAwake()
-    {
-        if (!_keepAwakeThrottle.TryEnter())
+        var screen = _cursor.VirtualScreen;
+        if (screen.Width <= 0 || screen.Height <= 0)
             return;
 
-        if (SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) != 0 || _keepAwakeFailureLogged)
-            return;
-
-        _keepAwakeFailureLogged = true;
-        AppLog.Default.Warning("Win32DesktopInput: SetThreadExecutionState failed; the display may dim while the stick moves the cursor");
+        var position = _cursor.Position;
+        _cursor.Place(new Point(
+            Math.Clamp(position.X + dx, screen.Left, screen.Right - 1),
+            Math.Clamp(position.Y + dy, screen.Top, screen.Bottom - 1)));
+        _cursor.KeepDisplayAwake();
     }
 }
