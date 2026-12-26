@@ -145,6 +145,24 @@ public class LinuxSoundTests
         Assert.Equal([$"set-sink-volume {Speakers} 0 0", $"set-sink-volume {Speakers} 3932 1966"], _changes);
     }
 
+    // Regression: 42% steps down to 1, not to 0, and "1 0" was taken for the balance.
+    [Fact]
+    public void StepUp_TheLastStepsLeftTooLittleToShowTheBalance_BringsItBack()
+    {
+        var stepper = new VolumeStepper(new LinuxVolume(Server));
+        _sinks = SinkText(Speakers, "Built-in Audio", 3933, 1966);
+        stepper.Step(VolumeStep.Down, _ => { });
+        _sinks = SinkText(Speakers, "Built-in Audio", 1, 0);
+        stepper.Step(VolumeStep.Down, _ => { });
+        _sinks = SinkText(Speakers, "Built-in Audio", 0, 0);
+
+        stepper.Step(VolumeStep.Up, _ => { });
+
+        Assert.Equal(
+            [$"set-sink-volume {Speakers} 1 0", $"set-sink-volume {Speakers} 0 0", $"set-sink-volume {Speakers} 3932 1965"],
+            _changes);
+    }
+
     [Fact]
     public void StepUp_AnotherOutputWasSilenced_DoesNotTakeItsBalance()
     {
