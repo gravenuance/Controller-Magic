@@ -89,7 +89,7 @@ The device nodes are handed to a system group, `controllermagic`, which the inst
 
 Restoring deletes the rule and repeats steps 2 and 3. Nothing has to keep running while a pad is hidden. It stays hidden when it is unplugged and plugged in again, and a reboot clears `/run`.
 
-What to avoid. The first point comes from reading how the grab works, the rest from the tests:
+What to avoid. The first point wasn't tested, the rest come from the tests:
 
 - **`EVIOCGRAB` isn't enough.** It stops other readers of the input device but not of the hidraw node, which Steam's own udev rules open for PlayStation and Nintendo pads.
 - **`RUN` has to be final (`:=`).** With `RUN+=`, later rules could still match the `uaccess` tag that this rule had removed. The test's stand-in rule gave the user access back 18 of 20 times on the hidraw node, 20 of 20 on the joystick node and 0 of 20 on the event node. Ubuntu's own `73-seat-late.rules` matched and queued its step too. With `RUN:=` it was 0 of 20 on all three.
