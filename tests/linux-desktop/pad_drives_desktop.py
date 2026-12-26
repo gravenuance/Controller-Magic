@@ -1,14 +1,17 @@
-"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do.
+"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, and
+what happens to the volume and sound output.
 
-Needs root, udev, /dev/uinput and python3-evdev, and changes the test user's home folder and udev's runtime
+Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, and pactl. It changes the test user's home folder and udev's runtime
 rules, so run it only in a throwaway system:
     python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
 Exits 0 when every check holds.
 """
 import pwd
+import re
 import select
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -25,8 +28,13 @@ DEVICE_NAME = "Controller Magic"
 RULE = Path("/run/udev/rules.d/71-controllermagic-test.rules")
 LOG = HOME / ".cache/ControllerMagic/app.log"
 LOCK = LOG.with_name("instance.lock")
+# Every PulseAudio client makes this one, so also the pactl the app runs.
+PULSE_COOKIE = HOME / ".config/pulse/cookie"
 SETTINGS = HOME / ".config/ControllerMagic/settings.json"
 AUTOSTART = HOME / ".config/autostart/controller-magic.desktop"
+RUNTIME = Path("/run/controllermagic-test")
+ENVIRONMENT = {"HOME": str(HOME), "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(RUNTIME)}
+AS_USER = ["setpriv", "--reuid", USER, "--regid", USER, "--init-groups"]
 WAIT = 10
 failures = []
 
@@ -56,15 +64,41 @@ def give_access() -> None:
 
 def start() -> subprocess.Popen[str]:
     """The app in a terminal session of its own, with only the environment a login sets."""
-    return subprocess.Popen(["setsid", "setpriv", "--reuid", USER, "--regid", USER, "--init-groups", str(APP)],
-                            env={"HOME": str(HOME), "PATH": "/usr/bin:/bin"}, cwd="/", stderr=subprocess.PIPE, text=True)
+    return subprocess.Popen(["setsid", *AS_USER, str(APP)], env=ENVIRONMENT, cwd="/", stderr=subprocess.PIPE, text=True)
+
+
+def pactl(*arguments: str) -> str:
+    return subprocess.run([*AS_USER, "pactl", *arguments], env=ENVIRONMENT, cwd="/", capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def start_sound() -> list[subprocess.Popen[bytes]]:
+    """A sound server with two outputs that play to nowhere, "desk" being the default one."""
+    RUNTIME.mkdir(mode=stat.S_IRWXU, exist_ok=True)
+    shutil.chown(RUNTIME, USER, USER)
+    servers = []
+    for name, socket in (("pipewire", "pipewire-0"), ("wireplumber", None), ("pipewire-pulse", "pulse/native")):
+        servers.append(subprocess.Popen([*AS_USER, name], env={**ENVIRONMENT, "XDG_STATE_HOME": str(RUNTIME)}, cwd="/",
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        if socket and not wait_for((RUNTIME / socket).exists):
+            raise RuntimeError(f"{name} didn't start")
+    for name, description in (("desk", "Desk"), ("tv", "TV é")):
+        pactl("load-module", "module-null-sink", f"sink_name={name}", f"sink_properties='device.description=\"{description}\"'")
+    pactl("set-default-sink", "desk")
+    if not wait_for(lambda: pactl("get-default-sink") == "desk"):
+        raise RuntimeError("the sound server didn't take the default output")
+    return servers
 
 
 def plug() -> evdev.UInput:
     axis = evdev.AbsInfo(0, -32768, 32767, 16, 128, 0)
+    trigger = evdev.AbsInfo(0, 0, 255, 0, 0, 0)
+    dpad = evdev.AbsInfo(0, -1, 1, 0, 0, 0)
     keys = [e.BTN_SOUTH, e.BTN_EAST, e.BTN_NORTH, e.BTN_WEST, e.BTN_TL, e.BTN_TR, e.BTN_SELECT, e.BTN_START, e.BTN_MODE,
             e.BTN_THUMBL, e.BTN_THUMBR]
-    return evdev.UInput({e.EV_KEY: keys, e.EV_ABS: [(a, axis) for a in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)]},
+    axes = [(a, axis) for a in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY)]
+    axes += [(e.ABS_Z, trigger), (e.ABS_RZ, trigger), (e.ABS_HAT0X, dpad), (e.ABS_HAT0Y, dpad)]
+    return evdev.UInput({e.EV_KEY: keys, e.EV_ABS: axes},
                         name=PAD_NAME, vendor=0x045E, product=0x028E, version=0x110)
 
 
@@ -157,6 +191,37 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("the left stick's button leaves the mouse working", press(pad, device, e.BTN_SOUTH) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
 
 
+def hold(pad: evdev.UInput, trigger: int, direction: int, seconds: float = 0.1) -> None:
+    """Holds the trigger, and the D-pad up (-1) or down (1) for that long."""
+    for code, value, pause in ((trigger, 255, 0.1), (e.ABS_HAT0Y, direction, seconds), (e.ABS_HAT0Y, 0, 0.1), (trigger, 0, 0.1)):
+        set_pad(pad, e.EV_ABS, code, value)
+        time.sleep(pause)
+
+
+def volumes(sink: str) -> list[int]:
+    return [int(value) for value in re.findall(r": (\d+) /", pactl("get-sink-volume", sink))]
+
+
+def check_sound(pad: evdev.UInput) -> None:
+    pactl("set-sink-volume", "desk", "32768", "16384")
+    hold(pad, e.ABS_Z, -1)
+    check("L2 and D-pad up turn the volume up", bool(wait_for(lambda: volumes("desk") == [36700, 18350], 2)), volumes("desk"))
+    hold(pad, e.ABS_Z, 1)
+    check("and down again, keeping the balance", bool(wait_for(lambda: volumes("desk") == [32768, 16384], 2)), volumes("desk"))
+    hold(pad, e.ABS_Z, -1, 2.5)
+    check("held, it goes up to 100% and no further", bool(wait_for(lambda: volumes("desk")[0] == 65536, 2)), volumes("desk"))
+    pactl("set-sink-mute", "desk", "1")
+    hold(pad, e.ABS_Z, -1)
+    check("turning it up ends mute", bool(wait_for(lambda: pactl("get-sink-mute", "desk") == "Mute: no", 2)))
+    check("the other output keeps its volume", volumes("tv") == [65536, 65536], volumes("tv"))
+
+    hold(pad, e.ABS_RZ, 1)
+    check("R2 and D-pad down switch to the other output", bool(wait_for(lambda: pactl("get-default-sink") == "tv", 2)))
+    check("the log has its name", bool(wait_for(lambda: "switched sound output to 'TV é'" in LOG.read_text(encoding="utf-8"), 5)))
+    hold(pad, e.ABS_RZ, -1)
+    check("and up switches back", bool(wait_for(lambda: pactl("get-default-sink") == "desk", 2)))
+
+
 def check_unwritable_cache() -> None:
     """As after one run as root that kept the user's HOME."""
     LOCK.unlink()
@@ -186,7 +251,7 @@ def check_files(before: set[Path]) -> None:
     check("it starts at login", f'Exec="{APP}"' in entry.splitlines())
     check("the settings are in the config folder", SETTINGS.exists())
     check("the log is in the cache folder", LOG.exists())
-    leftovers = files_at_home() - before - {LOG, LOCK, SETTINGS, AUTOSTART}
+    leftovers = files_at_home() - before - {LOG, LOCK, SETTINGS, AUTOSTART, PULSE_COOKIE}
     check("and nothing else is left in the home folder", not leftovers, ", ".join(map(str, leftovers)))
 
 
@@ -203,6 +268,7 @@ def main() -> None:
     check("and doesn't set itself to start at login", not AUTOSTART.exists())
 
     give_access()
+    sound = start_sound()
     app = start()
     device = wait_for(find_device)
     if not device:
@@ -211,6 +277,8 @@ def main() -> None:
     pad = plug()
     check_device(device)
     check_input(pad, device)
+    check_sound(pad)
+    settle(device)
     check_files(before)
 
     second = start()
@@ -239,6 +307,8 @@ def main() -> None:
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
     check_unwritable_cache()
+    for server in sound:
+        server.terminate()
 
 
 main()

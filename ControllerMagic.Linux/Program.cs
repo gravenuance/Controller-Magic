@@ -65,7 +65,7 @@ internal static class Program
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
 
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep));
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer());
         poller.Start();
         stop.Wait();
         poller.Stop();

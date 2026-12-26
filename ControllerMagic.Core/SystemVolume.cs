@@ -8,7 +8,7 @@ internal enum VolumeStep
     Down,
 }
 
-// Percent is 0..100, as Windows' own volume flyout shows it.
+// Percent is what the desktop's own volume display shows: 0..100, or more on Linux.
 internal readonly record struct VolumeLevel(int Percent, bool Muted);
 
 internal interface ISystemVolume
@@ -25,7 +25,7 @@ internal interface IVolumeEndpoint : IDisposable
 
     void SetMuted(bool muted);
 
-    // 0..1.
+    // 1 is 100%.
     float Level();
 }
 
@@ -37,7 +37,7 @@ internal sealed class VolumeStepper(ISystemVolume volume)
     // and report in that same order, or the cue could end on an older level.
     private readonly Lock _gate = new();
 
-    // report gets the new level, or null when there's no playback device or Windows refused the change.
+    // report gets the new level, or null when there's no playback device or the system refused the change.
     public void Step(VolumeStep step, Action<VolumeLevel?> report)
     {
         ArgumentNullException.ThrowIfNull(report);

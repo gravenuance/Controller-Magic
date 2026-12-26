@@ -84,6 +84,14 @@ Wayland lets no program read or place the cursor, so the Linux app makes a virtu
 
 Still to be seen on a real desktop: how the desktop's own pointer acceleration feels on top of the stick's curve. Windows avoids that by placing the cursor.
 
+### Sound on Linux
+
+`SoundServer` runs `pactl`, which every Ubuntu desktop has and which works with PipeWire and PulseAudio alike. The desktop script checks it on a real sound server with two outputs that play to nowhere.
+
+- **A step sets every channel's volume itself.** `pactl set-sink-volume +6%` would set all channels to one volume, which loses the balance, and would go over 100%.
+- **Sockets with nothing plugged in are left out.** A graphics card can list an output for each of its sockets; `pactl` marks the port "not available".
+- **Only outputs that the sound card's current profile offers are listed.** On some computers HDMI and the speakers belong to one card with a profile for each; switching between those needs the desktop's own settings.
+
 ### Hiding a pad on Linux
 
 Hiding works on Ubuntu 26.04 without a driver of our own. In a proof of concept on 2026-12-26, the steps below hid a real DualSense on USB from a normal user's programs, while a reader of ours kept the pad. It ran in WSL, so Steam itself hasn't been tried yet, and a test rule stood in for the access a desktop login gives the user. Virtual Xbox pads were hidden with the same kind of rule plus `udevadm trigger`, which leaves connections that are already open working.

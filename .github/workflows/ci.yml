@@ -60,10 +60,10 @@ jobs:
         run: dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/app"
 
       # The script clears its user's folders, so it gets a user of its own.
-      - name: Drive a virtual mouse with a virtual pad
+      - name: Drive a virtual mouse and the volume with a virtual pad
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends acl python3-evdev
+          sudo apt-get install -qy --no-install-recommends acl pipewire pipewire-pulse pulseaudio-utils python3-evdev wireplumber
           sudo modprobe uinput
           sudo useradd --create-home tester
           sudo cp -r "$RUNNER_TEMP/app" /opt/controller-magic
