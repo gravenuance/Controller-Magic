@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
@@ -126,6 +127,16 @@ internal sealed class ValueSlider : Control
             context.DrawEllipse(Glow, null, thumb, ThumbRadius + 3, ThumbRadius + 3);
         context.DrawEllipse(Tokens.Accent, null, thumb, ThumbRadius, ThumbRadius);
         context.DrawEllipse(null, ThumbPen, thumb, ThumbRadius - 1, ThumbRadius - 1);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ValueProperty && ControlAutomationPeer.FromElement(this) is { } peer)
+        {
+            var (before, after) = change.GetOldAndNewValue<int>();
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, (double)before, (double)after);
+        }
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new SliderPeer(this);

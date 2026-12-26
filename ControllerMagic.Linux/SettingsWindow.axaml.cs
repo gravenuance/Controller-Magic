@@ -88,10 +88,12 @@ internal sealed partial class SettingsWindow : Window
 
     private void OnSurfacePressed(object? sender, PointerPressedEventArgs e)
     {
-        bool onCard = e.Source is Visual source && source.FindAncestorOfType<Border>(includeSelf: true) is { DataContext: PageViewModel or RowViewModel };
-        if (!e.Handled && !onCard && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (!e.Handled && CanDragFrom(e.Source) && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             BeginMoveDrag(e);
     }
+
+    // Everything on a page has something else to show: the page, a row or an entry.
+    internal static bool CanDragFrom(object? source) => source is StyledElement { DataContext: SettingsViewModel };
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

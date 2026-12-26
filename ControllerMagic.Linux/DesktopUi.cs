@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Logging;
 using Avalonia.Threading;
 
 namespace ControllerMagic;
@@ -20,7 +22,10 @@ internal sealed class DesktopUi : IDisposable
     private readonly Func<SettingsWindow> _createSettings;
     private SettingsWindow? _settingsWindow;
 
-    private DesktopUi(AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask)
+    // Kept, as Xlib calls it for as long as the app runs.
+    private static XIOErrorHandler? _onScreenLost;
+
+    internal DesktopUi(AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask)
     {
         _createSettings = () => new SettingsWindow(new SettingsViewModel(settings, poller, autostart), settings);
         _tray = new TrayMenu(OpenSettings, ask);
@@ -39,6 +44,7 @@ internal sealed class DesktopUi : IDisposable
 
         try
         {
+            Logger.Sink = new AvaloniaLog(log);
             AppBuilder.Configure<App>()
                 .UseX11()
                 .UseSkia()
@@ -46,6 +52,7 @@ internal sealed class DesktopUi : IDisposable
                 // One small window: loading the graphics driver costs far more than it saves.
                 .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software], WmClass = "controller-magic" })
                 .SetupWithoutStarting();
+            SaveWhenTheScreenIsLost(settings, log);
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
                 reporter.ReportSurvivable(e.Exception);
@@ -66,13 +73,47 @@ internal sealed class DesktopUi : IDisposable
 
     public void Stop() => Dispatcher.UIThread.Post(() =>
     {
-        // Saves what was changed last.
-        _settingsWindow?.CloseForGood();
-        _tray.Dispose();
-        _stop.Cancel();
+        try
+        {
+            // Saves what was changed last.
+            _settingsWindow?.CloseForGood();
+        }
+        finally
+        {
+            try
+            {
+                _tray.Dispose();
+            }
+            finally
+            {
+                // Whatever went wrong before it, or the app would never end.
+                _stop.Cancel();
+            }
+        }
     });
 
     public void Dispose() => _stop.Dispose();
 
-    private void OpenSettings() => (_settingsWindow ??= _createSettings()).ShowOrActivate();
+    // Xlib ends the app right after this, which it does when the X server crashes or ends before the app.
+    private static void SaveWhenTheScreenIsLost(AppSettings settings, AppLog log)
+    {
+        _onScreenLost = _ =>
+        {
+            log.Error("The connection to the screen is lost, which ends the app");
+            settings.FlushPendingSave();
+            log.Flush();
+            return 0;
+        };
+        XSetIOErrorHandler(_onScreenLost);
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int XIOErrorHandler(nint display);
+
+    [DllImport("libX11.so.6")]
+    private static extern nint XSetIOErrorHandler(XIOErrorHandler handler);
+
+    internal SettingsWindow? SettingsWindow => _settingsWindow;
+
+    internal void OpenSettings() => (_settingsWindow ??= _createSettings()).ShowOrActivate();
 }

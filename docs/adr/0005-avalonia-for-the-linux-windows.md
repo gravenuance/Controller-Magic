@@ -27,4 +27,5 @@ in the other.
 ## Consequences
 - The tray icon needs a desktop that shows app indicators. Ubuntu comes with the extension for it; on
   plain GNOME there is no icon, and `killall -USR1` and `-USR2` stay the way to pause and restart.
-- Without `DISPLAY` the app runs without tray and window.
+- Without `DISPLAY` the app runs without tray and window. If the X server ends while the app runs, Xlib ends
+  the app too; it saves its settings first.

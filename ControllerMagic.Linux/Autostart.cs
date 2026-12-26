@@ -37,6 +37,8 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
                 Write(NewEntry());
             else if (File.Exists(_entryPath))
                 File.Delete(_entryPath);
+            // The user has chosen, so the first start's default no longer applies.
+            settings.HasInitializedStartup = true;
             settings.RunAtStartup = on;
             settings.RequestSave();
         }

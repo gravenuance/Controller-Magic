@@ -5,6 +5,7 @@ using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -138,9 +139,13 @@ public sealed class SettingsWindowTests : IDisposable
         window.MouseMove(end);
         Assert.Equal(0, _settings.StickDeadZone);
 
-        var peer = Assert.IsAssignableFrom<IRangeValueProvider>(ControlAutomationPeer.CreatePeerForElement(slider));
-        peer.SetValue(20000);
+        var peer = ControlAutomationPeer.CreatePeerForElement(slider);
+        var announced = new List<object?>();
+        peer.PropertyChanged += (_, e) => announced.Add(e.NewValue);
+        Assert.IsAssignableFrom<IRangeValueProvider>(peer).SetValue(20000);
         Assert.Equal(10000, _settings.StickDeadZone);
+        Press(window, Key.Left);
+        Assert.Equal([10000.0, 9900.0], announced);
     });
 
     [Fact]
@@ -158,6 +163,10 @@ public sealed class SettingsWindowTests : IDisposable
         window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
         Assert.False(File.Exists(AutostartEntry));
         Assert.False(_settings.RunAtStartup);
+
+        // Also at the next start, which would switch it on if it were the first.
+        new Autostart(_dir, "/opt/controller-magic", _log).Initialize(_settings);
+        Assert.False(File.Exists(AutostartEntry));
     });
 
     [Fact]
@@ -227,6 +236,37 @@ public sealed class SettingsWindowTests : IDisposable
         Assert.Equal(1234, model.Pages[(int)SettingsPage.Deadzones].Rows.OfType<SliderRow>().First().Value);
         Show(window, model, SettingsPage.FullScreenApps);
         Assert.NotNull(Named<Button>(window, "Remove Arte"));
+    });
+
+    [Fact]
+    public Task Dragging_MovesTheWindowOnlyFromOutsideTheCards() => WithWindow((window, model) =>
+    {
+        Show(window, model, SettingsPage.FullScreenApps);
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).ToList();
+
+        Assert.True(SettingsWindow.CanDragFrom(window.TitleBar));
+        Assert.True(SettingsWindow.CanDragFrom(window.PageArea));
+        Assert.True(SettingsWindow.CanDragFrom(texts.Single(text => text.Text == "Controller Magic")));
+        Assert.False(SettingsWindow.CanDragFrom(texts.Single(text => text.Text == "FULL-SCREEN APPS")));
+        Assert.False(SettingsWindow.CanDragFrom(texts.Single(text => text.Text == "'S' = Skip Intro on")));
+        Assert.False(SettingsWindow.CanDragFrom(texts.Single(text => text.Text == "firefox")));
+    });
+
+    [Fact]
+    public Task Stopping_SavesWhatWasChangedLast() => HeadlessApp.Run(() =>
+    {
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer());
+        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { });
+        ui.OpenSettings();
+        var window = ui.SettingsWindow!;
+        Show(window, (SettingsViewModel)window.DataContext!, SettingsPage.Mouse);
+        Named<ValueSlider>(window, "Deadzone").Value = 1234;
+
+        ui.Stop();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(window.IsVisible);
+        Assert.Contains("\"StickDeadZone\": 1234", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
     });
 
     [Fact]

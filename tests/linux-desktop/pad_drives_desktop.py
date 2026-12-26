@@ -323,6 +323,12 @@ def check_pause(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("and the pad works again", press(pad, device, e.BTN_SOUTH) == CLICK)
 
 
+def open_settings() -> None:
+    click("Settings...")
+    if not wait_for(settings_window):
+        raise RuntimeError("the Settings window didn't open")
+
+
 def check_tray(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     running = ["Settings...", "Pause", "Restart", "Exit"]
     check("there is one tray icon", wait_for(lambda: len(tray_icons()) == 1) is True, tray_icons())
@@ -361,8 +367,7 @@ def check_exit() -> None:
     app = start()
     if not wait_for(lambda: "Exit" in menu_items()):
         raise RuntimeError("the app has no tray menu")
-    click("Settings...")
-    wait_for(settings_window)
+    open_settings()
     click("Exit")
     check("Exit in the menu ends it", app.wait(WAIT) == 0)
     check("and takes the tray icon away", becomes(tray_icons, []))
@@ -379,6 +384,15 @@ def check_failed_restart() -> None:
     check("a restart without the program exits with an error", app.wait(WAIT) == 1)
     moved.rename(APP)
     check("and logs it", "Couldn't start again" in LOG.read_text(encoding="utf-8"))
+
+
+def check_lost_screen(screen: subprocess.Popen[bytes]) -> None:
+    app = start()
+    if not wait_for(lambda: "Exit" in menu_items()):
+        raise RuntimeError("the app has no tray menu")
+    screen.kill()
+    check("losing the screen ends it", app.wait(WAIT) == 1)
+    check("and logs why", "connection to the screen is lost" in LOG.read_text(encoding="utf-8"))
 
 
 def check_unwritable_cache() -> None:
@@ -427,7 +441,9 @@ def main() -> None:
     check("and doesn't set itself to start at login", not AUTOSTART.exists())
 
     give_access()
-    servers = start_sound() + start_desktop()
+    servers = start_sound()
+    screen, *others = start_desktop()
+    servers += others
     app = start()
     device = wait_for(find_device)
     if not device:
@@ -462,8 +478,7 @@ def main() -> None:
     after_kill = start()
     check("also after being killed", bool(wait_for(lambda: after_kill.poll() is None and find_device(), 5)))
     check("with its tray icon", bool(wait_for(lambda: "Restart" in menu_items())))
-    click("Settings...")
-    wait_for(settings_window)
+    open_settings()
     check_restart(after_kill, pad)
     check_exit()
 
@@ -471,6 +486,7 @@ def main() -> None:
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
     check_failed_restart()
+    check_lost_screen(screen)
     check_unwritable_cache()
     for server in servers:
         server.terminate()
