@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>ControllerMagic.Tests</RootNamespace>
+    <!-- VirtualPad fills in SDL's native structs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Color, Point and Rectangle only; the drawing itself is Windows-only. -->
+    <Using Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ControllerMagic.Core\ControllerMagic.Core.csproj" />
+  </ItemGroup>
+
+</Project>

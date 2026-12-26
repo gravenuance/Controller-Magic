@@ -13,13 +13,15 @@ internal static class TestEnvironment
     internal const int KeyboardDeadZone = 5300;
     internal const int TouchpadSpeed = 1400;
 
-    private static readonly string Dir = Path.Combine(Path.GetTempPath(), "ControllerMagic.Tests");
+    // Each test program's own, since they run at the same time.
+    private static readonly string Dir = Path.Combine(
+        Path.GetTempPath(), typeof(TestEnvironment).Assembly.GetName().Name!);
 
     [ModuleInitializer]
     internal static void Redirect()
     {
         // The log first: the settings store captures AppLog.Default.
-        AppLog.Default = new AppLog(Path.Combine(Path.GetTempPath(), "ControllerMagic.Tests.log"), TimeProvider.System);
+        AppLog.Default = new AppLog(Dir + ".log", TimeProvider.System);
 
         string settingsPath = Path.Combine(Dir, "settings.json");
         Directory.CreateDirectory(Dir);

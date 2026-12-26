@@ -170,14 +170,6 @@ public class ControllerPollerTests
         Assert.Equal(expectedSector, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current: -1));
     }
 
-    [Fact]
-    public void StickMagnitude_FullyDeflectedCorner_IsFiniteAndPastFullScale()
-    {
-        double magnitude = ControllerPoller.StickMagnitude(short.MinValue, short.MinValue);
-
-        Assert.Equal(32768 * Math.Sqrt(2), magnitude, precision: 6);
-    }
-
     // Degrees count anticlockwise from straight up, as the sectors do; sector 0 ends at 22.5.
     [Theory]
     [InlineData(24, 0, 0)] // just past the edge: held

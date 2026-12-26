@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything here runs on Windows and Linux alike; code that calls an OS belongs in that OS's app. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>ControllerMagic</RootNamespace>
+    <!-- SDL hands out native pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The one project with packages of its own that ship, so the one that is locked: a lock in the
+         projects that use it would list these packages too, and go stale with each Dependabot update. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- GitHub Actions sets CI=true; locking there also covers dotnet test's implicit restore. -->
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Color, Point and Rectangle only; the drawing itself is Windows-only. -->
+    <Using Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Controller Magic" />
+    <InternalsVisibleTo Include="ControllerMagic.Tests" />
+    <InternalsVisibleTo Include="ControllerMagic.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
+  </ItemGroup>
+
+</Project>
