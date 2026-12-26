@@ -28,11 +28,22 @@ internal static class Program
             Console.Error.WriteLine($"Controller Magic crashed. Details are in {log.FilePath}"));
         reporter.Attach();
 
-        // A second start quietly exits, as on Windows.
-        using var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path);
-        if (instance is null)
-            return 0;
+        try
+        {
+            // A second start quietly exits, as on Windows.
+            using var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path);
+            return instance is null ? 0 : RunOnlyCopy(log);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Error("Couldn't start", ex);
+            Console.Error.WriteLine($"Controller Magic can't start: {ex.Message}");
+            return 1;
+        }
+    }
 
+    private static int RunOnlyCopy(AppLog log)
+    {
         string? version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         log.Info($"Controller Magic {version} for Linux starting from {Environment.ProcessPath}");
         log.Info($"Not on Linux yet: {NotOnLinuxYet.Features}");

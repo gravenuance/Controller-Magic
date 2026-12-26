@@ -67,6 +67,17 @@ public class AppPathsTests
     public void XdgFolder_UnsetOrRelativeValue_UsesTheFallback(string? value) =>
         Assert.Equal(Fallback, AppPaths.XdgFolder(value, Fallback));
 
+    // Elsewhere, an existing user would start again with default settings.
+    [Fact]
+    public void Settings_AreWhereTheyHaveAlwaysBeen()
+    {
+        string folder = OperatingSystem.IsWindows()
+            ? Environment.GetEnvironmentVariable("LOCALAPPDATA")!
+            : Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? Environment.GetEnvironmentVariable("HOME") + "/.config";
+
+        Assert.Equal(Path.Combine(folder, "ControllerMagic"), AppPaths.Settings());
+    }
+
     // A new Linux account has none of these folders yet.
     [Fact]
     public void Folders_AreAbsoluteEvenBeforeTheyExist()

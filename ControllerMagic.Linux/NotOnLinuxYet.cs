@@ -7,7 +7,7 @@ namespace ControllerMagic;
 internal static class NotOnLinuxYet
 {
     public const string Features =
-        "changing the volume or sound output, switching an idle controller off, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
+        "the keyboard wheel, the shortcuts for videos and streaming services, changing the volume or sound output, switching an idle controller off, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
 }
 
 internal sealed class NoForegroundWindow : IForegroundWindow
@@ -59,10 +59,26 @@ internal sealed class NoSoundOutputs : ISoundOutputs
     }
 }
 
-internal sealed class NoSystemVolume : ISystemVolume
+// Does nothing rather than fail: a held button steps ten times a second, and each failure is logged.
+internal sealed class NoSystemVolume : ISystemVolume, IVolumeEndpoint
 {
-    // The caller logs it and reports that the volume didn't change.
-    public IVolumeEndpoint Open() => throw new InvalidOperationException("The Linux app can't change the volume yet.");
+    public IVolumeEndpoint Open() => this;
+
+    public void Step(VolumeStep step)
+    {
+    }
+
+    public bool IsMuted() => false;
+
+    public void SetMuted(bool muted)
+    {
+    }
+
+    public float Level() => 0;
+
+    public void Dispose()
+    {
+    }
 }
 
 internal sealed class NoPowerOff : IControllerPowerOff

@@ -18,6 +18,7 @@
         private readonly SoundOutputCycler _soundOutputs;
         private readonly VolumeStepper _volume;
         private readonly Func<IPollPacer> _createPacer;
+        private readonly bool _showsKeyboardWheel;
 
         public ControllerPoller(PollerPlatform platform)
         {
@@ -29,6 +30,7 @@
             _soundOutputs = new SoundOutputCycler(platform.SoundOutputs);
             _volume = new VolumeStepper(platform.Volume);
             _createPacer = platform.CreatePacer;
+            _showsKeyboardWheel = platform.ShowsKeyboardWheel;
         }
 
         // Raised on a background thread with the output now in use, or null when switching failed.
@@ -610,7 +612,7 @@
             bool LS_pressed = WasPressed(buttons, PadButtons.LeftThumb);
             bool RS_pressed = WasPressed(buttons, PadButtons.RightThumb);
 
-            if (LS_pressed)
+            if (LS_pressed && _showsKeyboardWheel)
             {
                 _keyboardMode = !_keyboardMode;
                 KeyboardModeChanged?.Invoke(_keyboardMode);

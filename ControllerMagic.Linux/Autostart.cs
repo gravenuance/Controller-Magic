@@ -55,6 +55,10 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
         if (command >= 0 && lines[command] == CommandLine)
             return;
 
+        // The short way to switch an entry off has no command to update.
+        if (command < 0 && lines.Contains("Hidden=true"))
+            return;
+
         log.Info($"Autostart: {_entryPath} doesn't start this copy; pointing it at {executable}");
         if (command < 0)
         {

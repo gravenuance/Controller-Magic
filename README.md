@@ -115,8 +115,10 @@ launch while it's already running quietly exits instead of opening twice.
 dotnet test "Controller Magic.slnx"
 ```
 
-On Linux, only the shared part can be built and tested:
+On Linux, the Windows app and its tests don't build. The shared part and the Linux app, which is still
+being written, do:
 
 ```
 dotnet test --project tests/ControllerMagic.Core.Tests
+dotnet test --project tests/ControllerMagic.Linux.Tests
 ```

@@ -85,6 +85,19 @@ public sealed class AutostartTests : IDisposable
         Assert.Contains(Command, File.ReadAllLines(EntryPath));
     }
 
+    // The short form the autostart specification gives for switching an entry off.
+    [Fact]
+    public void EntryHiddenByTheUser_IsLeftAlone()
+    {
+        const string hidden = "[Desktop Entry]\nHidden=true\n";
+        Initialize();
+        File.WriteAllText(EntryPath, hidden);
+
+        Initialize();
+
+        Assert.Equal(hidden, File.ReadAllText(EntryPath));
+    }
+
     [Fact]
     public void FolderCantBeMade_TriesAgainNextTime()
     {

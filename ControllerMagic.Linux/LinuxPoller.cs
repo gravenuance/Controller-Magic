@@ -16,5 +16,6 @@ internal static class LinuxPoller
             action => Task.Run(action), _ => new DriverStatus(HidHideInstalled: false, NetworkAvailable: false),
             userObjectCount: () => 0, logResourceUsage: _ => { }),
         CreatePacer = () => new SleepPacer(),
+        ShowsKeyboardWheel = false,
     });
 }

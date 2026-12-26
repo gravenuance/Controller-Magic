@@ -153,6 +153,21 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
           [(e.KEY_LEFTCTRL, 1), (e.BTN_LEFT, 1), (e.BTN_LEFT, 0), (e.KEY_LEFTCTRL, 0)])
 
 
+    press(pad, device, e.BTN_THUMBL)
+    check("the left stick's button leaves the mouse working", press(pad, device, e.BTN_SOUTH) == [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)])
+
+
+def check_unwritable_cache() -> None:
+    """As after one run as root that kept the user's HOME."""
+    LOCK.unlink()
+    shutil.chown(LOG.parent, "root")
+    LOG.parent.chmod(0o755)
+    app = start()
+    check("a cache folder it can't write to makes it exit", app.wait(WAIT) == 1)
+    message = app.stderr.read()
+    check("with one line that names the folder", message.count("\n") == 1 and str(LOG.parent) in message, message.strip())
+
+
 def check_device(device: evdev.InputDevice) -> None:
     subprocess.run(["udevadm", "settle"], check=True)
     properties = subprocess.run(["udevadm", "info", "--query=property", device.path], capture_output=True, text=True,
@@ -223,6 +238,7 @@ def main() -> None:
     log = LOG.read_text()
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
+    check_unwritable_cache()
 
 
 main()

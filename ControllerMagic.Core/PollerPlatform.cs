@@ -24,4 +24,7 @@ internal sealed record PollerPlatform
     public required GamepadPassthroughController Passthrough { get; init; }
 
     public required Func<IPollPacer> CreatePacer { get; init; }
+
+    // Whether something draws the keyboard wheel; without it on screen, keyboard mode is only a dead mouse.
+    public required bool ShowsKeyboardWheel { get; init; }
 }
