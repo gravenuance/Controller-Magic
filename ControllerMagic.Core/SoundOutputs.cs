@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace ControllerMagic;
 
 internal readonly record struct SoundOutput(string Id, string Name);
@@ -15,19 +13,19 @@ internal interface ISoundOutputs
     // Enabled and connected playback devices, in any order.
     IReadOnlyList<SoundOutput> Active();
 
-    // Null when Windows has no default playback device.
+    // Null when there is no default playback device.
     string? DefaultId();
 
     void SetDefault(string id);
 }
 
-// Steps Windows' default playback device through the connected ones, in name order so the cycle is predictable.
+// Steps the default playback device through the connected ones, in name order so the cycle is predictable.
 internal sealed class SoundOutputCycler(ISoundOutputs outputs)
 {
     // Two quick presses each step from the device the other one chose, not both from the same start.
     private readonly Lock _gate = new();
 
-    // The output now in use, or null when there's none or Windows refused the change.
+    // The output now in use, or null when there's none or the system refused the change.
     public SoundOutput? Cycle(CycleDirection direction)
     {
         lock (_gate)
@@ -62,8 +60,7 @@ internal sealed class SoundOutputCycler(ISoundOutputs outputs)
 
                 return output;
             }
-            // Interop turns a failing HRESULT into one of these, not always a COMException.
-            catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException or InvalidCastException or ArgumentException)
+            catch (Exception ex) when (SoundFailure.IsExpected(ex))
             {
                 AppLog.Default.Warning($"SoundOutputCycler: couldn't switch sound output (HRESULT 0x{ex.HResult:X8})", ex);
                 return null;

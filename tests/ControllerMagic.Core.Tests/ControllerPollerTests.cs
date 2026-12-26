@@ -188,6 +188,19 @@ public class ControllerPollerTests
         Assert.Equal(expected, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current));
     }
 
+    [Fact]
+    public async Task SoundOutputCombo_NobodyListens_StillSwitches()
+    {
+        var switched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var outputs = new FakeSoundOutputs { Default = "desk", DefaultSet = switched.SetResult };
+        outputs.Devices.AddRange([new SoundOutput("desk", "Desk"), new SoundOutput("tv", "TV")]);
+        using var poller = TestPoller.Create(soundOutputs: outputs);
+
+        poller.ProcessButtons(new PadState { IsConnected = true, RightTrigger = 255, Buttons = PadButtons.DPadUp });
+
+        Assert.Equal("tv", await switched.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
     // Nothing on screen would say that the mouse now types instead.
     [Fact]
     public void LeftStickClick_NothingShowsTheWheel_KeepsTheMouse()

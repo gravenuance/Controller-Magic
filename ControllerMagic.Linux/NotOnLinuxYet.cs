@@ -7,7 +7,7 @@ namespace ControllerMagic;
 internal static class NotOnLinuxYet
 {
     public const string Features =
-        "the keyboard wheel, the shortcuts for videos and streaming services, changing the volume or sound output, switching an idle controller off, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
+        "the keyboard wheel, the shortcuts for videos and streaming services, switching an idle controller off, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
 }
 
 internal sealed class NoForegroundWindow : IForegroundWindow
@@ -44,39 +44,6 @@ internal sealed class NoDesktopWindows : IDesktopWindows
     public bool IsMinimized(nint window) => false;
 
     public void MoveToMonitor(nint window, nint monitor)
-    {
-    }
-}
-
-internal sealed class NoSoundOutputs : ISoundOutputs
-{
-    public IReadOnlyList<SoundOutput> Active() => [];
-
-    public string? DefaultId() => null;
-
-    public void SetDefault(string id)
-    {
-    }
-}
-
-// Does nothing rather than fail: a held button steps ten times a second, and each failure is logged.
-internal sealed class NoSystemVolume : ISystemVolume, IVolumeEndpoint
-{
-    public IVolumeEndpoint Open() => this;
-
-    public void Step(VolumeStep step)
-    {
-    }
-
-    public bool IsMuted() => false;
-
-    public void SetMuted(bool muted)
-    {
-    }
-
-    public float Level() => 0;
-
-    public void Dispose()
     {
     }
 }

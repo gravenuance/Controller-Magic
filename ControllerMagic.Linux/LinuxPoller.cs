@@ -3,13 +3,13 @@ namespace ControllerMagic;
 // The shared poll loop, connected to Linux.
 internal static class LinuxPoller
 {
-    public static ControllerPoller Create(IDesktopInput input) => new(new PollerPlatform
+    public static ControllerPoller Create(IDesktopInput input, SoundServer sound) => new(new PollerPlatform
     {
         Input = input,
         Foreground = new NoForegroundWindow(),
         Windows = new NoDesktopWindows(),
-        SoundOutputs = new NoSoundOutputs(),
-        Volume = new NoSystemVolume(),
+        SoundOutputs = new LinuxSoundOutputs(sound),
+        Volume = new LinuxVolume(sound),
         PowerOff = new NoPowerOff(),
         Passthrough = new GamepadPassthroughController(
             new NoHidHide(), TimeProvider.System, settingOn: () => false,

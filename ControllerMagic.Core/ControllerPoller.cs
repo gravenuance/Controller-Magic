@@ -718,7 +718,8 @@
 
         private void StepVolume(VolumeStep? held)
         {
-            if (held != _volumeHeld)
+            bool isRepeat = held == _volumeHeld;
+            if (!isRepeat)
             {
                 _volumeHeld = held;
                 _volumeRepeat.Reset();
@@ -729,12 +730,23 @@
 
             // Off the poll thread, like CycleSoundOutput; set directly rather than by volume key so
             // the new level is known and can be shown.
-            _ = Task.Run(() => _volume.Step(step, level => VolumeChanged?.Invoke(level)));
+            void Report(VolumeLevel? level) => VolumeChanged?.Invoke(level);
+            _ = Task.Run(() =>
+            {
+                if (isRepeat)
+                    _volume.Repeat(step, Report);
+                else
+                    _volume.Step(step, Report);
+            });
         }
 
         // Off the poll thread: Windows can take a moment to switch, and the cursor mustn't stall meanwhile.
         private void CycleSoundOutput(CycleDirection direction) => _ = Task.Run(() =>
-            SoundOutputChanged?.Invoke(_soundOutputs.Cycle(direction)));
+        {
+            // Not inside the call: without a listener, ?. would skip the switch as well.
+            var chosen = _soundOutputs.Cycle(direction);
+            SoundOutputChanged?.Invoke(chosen);
+        });
 
         internal void ProcessKeyboardMode(PadState pad)
         {
