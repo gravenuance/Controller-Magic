@@ -100,7 +100,7 @@ Still to be seen on a real desktop: how the desktop's own pointer acceleration f
 - **A pad on USB is left alone.** BlueZ may know its address from an earlier pairing, but doesn't list it as connected.
 - **The address comes from the kernel when SDL has none** (`LinuxInputDevice`). SDL reports it only for a pad it reads through hidraw, which Ubuntu doesn't allow without Steam's udev rules. The kernel has it for every Bluetooth pad, so Xbox pads can be switched off too, which they can't on Windows.
 
-Still to be seen on a real desktop: a real pad switching off.
+Still to be seen on a real desktop: a real PlayStation and a real Xbox pad switching off.
 
 ### Hiding a pad on Linux
 

@@ -273,6 +273,19 @@ def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
     check("leaves no new copy", subprocess.run(["pidof", APP.name], stdout=subprocess.DEVNULL).returncode == 1)
 
 
+def check_failed_restart() -> None:
+    """As after the app was removed while it ran."""
+    app = start()
+    moved = APP.with_name("moved")
+    if not wait_for(find_device):
+        raise RuntimeError("the app didn't start")
+    APP.rename(moved)
+    app.send_signal(signal.SIGUSR2)
+    check("a restart without the program exits with an error", app.wait(WAIT) == 1)
+    moved.rename(APP)
+    check("and logs it", "Couldn't start again" in LOG.read_text(encoding="utf-8"))
+
+
 def check_unwritable_cache() -> None:
     """As after one run as root that kept the user's HOME."""
     LOCK.unlink()
@@ -357,6 +370,7 @@ def main() -> None:
     log = LOG.read_text()
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
+    check_failed_restart()
     check_unwritable_cache()
     for server in sound:
         server.terminate()

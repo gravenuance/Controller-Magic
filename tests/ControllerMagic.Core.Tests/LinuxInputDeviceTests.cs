@@ -26,4 +26,11 @@ public sealed class LinuxInputDeviceTests : IDisposable
     [InlineData(null)]
     public void UniqueId_AnyOtherPath_IsNull(string? path) =>
         Assert.Null(LinuxInputDevice.UniqueId(path, _classFolder));
+
+    [Theory]
+    [InlineData("11-22-33-44-55-66", "/dev/input/event5", 0x112233445566ul)]
+    [InlineData(null, "/dev/input/event5", 0xAABBCCDDEE0Ful)]
+    [InlineData(null, "/dev/input/event6", null)]
+    public void PadsAddress_IsSdlsOrElseTheKernels(string? serial, string path, ulong? expected) =>
+        Assert.Equal(expected, SdlPad.FindBluetoothAddress(serial, path, _classFolder));
 }
