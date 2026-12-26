@@ -1,8 +1,8 @@
 """Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, and
 what happens to the volume and sound output.
 
-Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, and pactl. It changes the test user's home folder and udev's runtime
-rules, so run it only in a throwaway system:
+Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, and pactl. It changes
+the test user's home folder and udev's runtime rules, so run it only in a throwaway system:
     python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
 Exits 0 when every check holds.
 """
@@ -11,7 +11,6 @@ import re
 import select
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import time
@@ -54,6 +53,10 @@ def wait_for(condition: Callable[[], object], seconds: float = WAIT) -> object:
     return None
 
 
+def becomes(read_value: Callable[[], object], expected: object) -> bool:
+    return bool(wait_for(lambda: read_value() == expected, 2))
+
+
 def give_access() -> None:
     """Stands in for the access a desktop login or the installer gives the user."""
     RULE.parent.mkdir(parents=True, exist_ok=True)
@@ -72,9 +75,13 @@ def pactl(*arguments: str) -> str:
                           check=True).stdout.strip()
 
 
+def default_output() -> str:
+    return pactl("get-default-sink")
+
+
 def start_sound() -> list[subprocess.Popen[bytes]]:
     """A sound server with two outputs that play to nowhere, "desk" being the default one."""
-    RUNTIME.mkdir(mode=stat.S_IRWXU, exist_ok=True)
+    RUNTIME.mkdir(mode=0o700, exist_ok=True)
     shutil.chown(RUNTIME, USER, USER)
     servers = []
     for name, socket in (("pipewire", "pipewire-0"), ("wireplumber", None), ("pipewire-pulse", "pulse/native")):
@@ -85,7 +92,7 @@ def start_sound() -> list[subprocess.Popen[bytes]]:
     for name, description in (("desk", "Desk"), ("tv", "TV é")):
         pactl("load-module", "module-null-sink", f"sink_name={name}", f"sink_properties='device.description=\"{description}\"'")
     pactl("set-default-sink", "desk")
-    if not wait_for(lambda: pactl("get-default-sink") == "desk"):
+    if not becomes(default_output, "desk"):
         raise RuntimeError("the sound server didn't take the default output")
     return servers
 
@@ -205,21 +212,21 @@ def volumes(sink: str) -> list[int]:
 def check_sound(pad: evdev.UInput) -> None:
     pactl("set-sink-volume", "desk", "32768", "16384")
     hold(pad, e.ABS_Z, -1)
-    check("L2 and D-pad up turn the volume up", bool(wait_for(lambda: volumes("desk") == [36700, 18350], 2)), volumes("desk"))
+    check("L2 and D-pad up turn the volume up", becomes(lambda: volumes("desk"), [36700, 18350]), volumes("desk"))
     hold(pad, e.ABS_Z, 1)
-    check("and down again, keeping the balance", bool(wait_for(lambda: volumes("desk") == [32768, 16384], 2)), volumes("desk"))
+    check("and down again, keeping the balance", becomes(lambda: volumes("desk"), [32768, 16384]), volumes("desk"))
     hold(pad, e.ABS_Z, -1, 2.5)
-    check("held, it goes up to 100% and no further", bool(wait_for(lambda: volumes("desk")[0] == 65536, 2)), volumes("desk"))
+    check("held, it goes up to 100% and no further", becomes(lambda: volumes("desk"), [65536, 32768]), volumes("desk"))
     pactl("set-sink-mute", "desk", "1")
     hold(pad, e.ABS_Z, -1)
-    check("turning it up ends mute", bool(wait_for(lambda: pactl("get-sink-mute", "desk") == "Mute: no", 2)))
+    check("turning it up ends mute", becomes(lambda: pactl("get-sink-mute", "desk"), "Mute: no"))
     check("the other output keeps its volume", volumes("tv") == [65536, 65536], volumes("tv"))
 
     hold(pad, e.ABS_RZ, 1)
-    check("R2 and D-pad down switch to the other output", bool(wait_for(lambda: pactl("get-default-sink") == "tv", 2)))
+    check("R2 and D-pad down switch to the other output", becomes(default_output, "tv"))
     check("the log has its name", bool(wait_for(lambda: "switched sound output to 'TV é'" in LOG.read_text(encoding="utf-8"), 5)))
     hold(pad, e.ABS_RZ, -1)
-    check("and up switches back", bool(wait_for(lambda: pactl("get-default-sink") == "desk", 2)))
+    check("and up switches back", becomes(default_output, "desk"))
 
 
 def check_unwritable_cache() -> None:

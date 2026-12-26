@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace ControllerMagic;
 
 internal enum VolumeStep
@@ -56,8 +54,7 @@ internal sealed class VolumeStepper(ISystemVolume volume)
             endpoint.Step(step);
             return new VolumeLevel((int)MathF.Round(endpoint.Level() * 100f), endpoint.IsMuted());
         }
-        // Interop turns a failing HRESULT into one of these, not always a COMException.
-        catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException or InvalidCastException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (SoundFailure.IsExpected(ex))
         {
             AppLog.Default.Warning($"VolumeStepper: couldn't change the volume (HRESULT 0x{ex.HResult:X8})", ex);
             return null;

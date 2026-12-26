@@ -21,7 +21,7 @@ internal sealed partial class SoundServer(Func<IReadOnlyList<string>, string> pa
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     // "Sink #52", on a line of its own.
-    [GeneratedRegex(@"^Sink #\d+\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Sink #\d+$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex SinkHeader { get; }
 
     // "front-left: 36700 /  56% / -15.10 dB", once per channel.

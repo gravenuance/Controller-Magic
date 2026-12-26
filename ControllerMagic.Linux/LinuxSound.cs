@@ -26,10 +26,10 @@ internal sealed class LinuxVolume(SoundServer server) : ISystemVolume
 
     private sealed class Endpoint(SoundServer server, Sink sink) : IVolumeEndpoint
     {
-        private int[] _volumes = [.. sink.Volumes];
+        private IReadOnlyList<int> _volumes = sink.Volumes;
         private bool _muted = sink.IsMuted;
 
-        private int Loudest => _volumes.DefaultIfEmpty().Max();
+        private int Loudest => _volumes.Max();
 
         public void Step(VolumeStep step)
         {

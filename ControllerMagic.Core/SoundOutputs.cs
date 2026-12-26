@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace ControllerMagic;
 
 internal readonly record struct SoundOutput(string Id, string Name);
@@ -62,9 +60,7 @@ internal sealed class SoundOutputCycler(ISoundOutputs outputs)
 
                 return output;
             }
-            // Interop turns a failing HRESULT into one of these, not always a COMException. Linux throws
-            // InvalidOperationException, or ExternalException when pactl is missing.
-            catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException or InvalidCastException or ArgumentException or InvalidOperationException)
+            catch (Exception ex) when (SoundFailure.IsExpected(ex))
             {
                 AppLog.Default.Warning($"SoundOutputCycler: couldn't switch sound output (HRESULT 0x{ex.HResult:X8})", ex);
                 return null;
