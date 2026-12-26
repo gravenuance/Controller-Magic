@@ -69,8 +69,20 @@ The chosen stack also moves a later Linux port closer:
 | Job | Windows | Linux |
 |---|---|---|
 | Read the pad | SDL3 | SDL3 (same code) |
+| Send mouse and key input | `SendInput`, `SetCursorPos` | A virtual device through `/dev/uinput` (below) |
 | Hide the real pad | HidHide | A udev rule plus reconnecting the pad's driver (below) |
 | Switch an idle Bluetooth pad off | `BluetoothApis.dll` | BlueZ `Device1.Disconnect` over D-Bus |
+
+### Sending input on Linux
+
+Wayland lets no program read or place the cursor, so the Linux app makes a virtual mouse and keyboard through the kernel's uinput and moves the cursor in steps. `tests/linux-desktop/pad_drives_desktop.py` checks the whole path, from a virtual pad to the events that device sends.
+
+- **One device for both.** A Ctrl+click has to arrive in order, which two devices don't guarantee.
+- **The device has a Tab key it never uses.** udev only calls a device a keyboard when it has every key code from 1 (Esc) to 31 (S).
+- **A click's modifier is held 30 ms longer.** libinput, which most desktops read input through, reports the release of a click under 25 ms that much later, so Ctrl would be up first.
+- **The user needs write access to `/dev/uinput`,** which Ubuntu gives only to root. The installer has to arrange it.
+
+Still to be seen on a real desktop: how the desktop's own pointer acceleration feels on top of the stick's curve. Windows avoids that by placing the cursor.
 
 ### Hiding a pad on Linux
 
