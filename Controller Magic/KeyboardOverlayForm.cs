@@ -216,7 +216,7 @@
                 return;
 
             _keyboardPaintCount++;
-            var layout = ControllerPoller.KeyboardLayout;
+            var layout = Daisywheel.Layout;
             int layer = frame.Layer;
 
             float cx = ClientSize.Width / 2f;
@@ -230,7 +230,7 @@
                 for (int index = 0; index < WheelTiles.Slots; index++)
                 {
                     var entry = layout[layer, sector, index];
-                    if (entry.Vk == 0 || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
+                    if (entry.Key == VirtualKey.None || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
                         continue;
 
                     var rect = WheelTiles.Bounds(sector, index, cx, cy);
@@ -264,7 +264,7 @@
 
         private static string[,,] BuildTileLabels()
         {
-            var layout = ControllerPoller.KeyboardLayout;
+            var layout = Daisywheel.Layout;
             var labels = new string[layout.GetLength(0), layout.GetLength(1), layout.GetLength(2)];
             for (int layer = 0; layer < labels.GetLength(0); layer++)
                 for (int sector = 0; sector < labels.GetLength(1); sector++)

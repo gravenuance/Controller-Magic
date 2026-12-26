@@ -4,7 +4,7 @@ Written 2026-12-21; decisions taken the same day. Every pad is read through SDL3
 
 ## Decision 1: no virtual Xbox pad
 
-The virtual pad stood in for the real one while HidHide hid it, so other programs saw a pad without a Guide button. Fullscreen games don't need it: when the foreground window fills a monitor and isn't a watched process, the app un-hides the real pad and stands down (`ControllerPoller.cs:636-637`), so the game reads it directly.
+The virtual pad stood in for the real one while HidHide hid it, so other programs saw a pad without a Guide button. Fullscreen games don't need it: when the foreground window fills a monitor and isn't a watched process, the app un-hides the real pad and stands down (`FullscreenWatcher`, `ControllerPoller.RunTick`), so the game reads it directly.
 
 What is lost: windowed games, games that aren't in the foreground, and fullscreen watched processes (by default browsers and Steam, so cloud gaming in a browser too) read the virtual pad today. It carries the buttons, triggers and right stick, with the left stick and D-pad held neutral because the app is using them. Without it, these programs see no pad while HidHide is on, and they get the real pad back when hiding is turned off.
 
@@ -104,4 +104,5 @@ InputPlumber was considered and rejected: it offers other programs a virtual pad
 - Whether Steam loses the pad, and the Guide button no longer opens Big Picture.
 - Whether hiding holds against the access a real desktop login gives, also after locking the screen, switching users and sleep.
 - Whether step 3 works over Bluetooth, and with the kernel's `hid-playstation` and `hid-nintendo` drivers. WSL used `hid-generic`.
+- Whether a game that is already fullscreen sees the pad drop out when it gets it back, since each hide or restore reconnects the pad.
 - How to do step 3 for Xbox pads on USB. Their `xpad` driver is a USB driver, not a HID one.

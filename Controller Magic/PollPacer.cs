@@ -8,7 +8,7 @@ namespace ControllerMagic;
 // without raising the system-wide timer resolution, which Windows 11 may also ignore for a process
 // with no visible window. Without one (before Windows 10 1803), Sleep at a 1 ms resolution that is
 // held only for short waits. Use from one thread.
-internal sealed class PollPacer : IDisposable
+internal sealed class PollPacer : IPollPacer
 {
     private const uint CreateWaitableTimerHighResolution = 0x2;
     private const uint TimerModifyStateAndSynchronize = 0x0002 | 0x00100000;

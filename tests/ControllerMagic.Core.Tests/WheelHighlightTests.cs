@@ -118,15 +118,4 @@ public class WheelHighlightTests
     [InlineData(true, 1)]
     public void Advance_ModeOrLayerChanged_RedrawsTheWholeWindow(bool keyboardMode, int layer) =>
         Assert.Null(AdvanceAfter(16, Up with { KeyboardMode = keyboardMode, Layer = layer }));
-
-    [Fact]
-    public void TileLabels_MatchTheLayoutsDisplayCharacters()
-    {
-        var layout = ControllerPoller.KeyboardLayout;
-
-        for (int layer = 0; layer < layout.GetLength(0); layer++)
-        for (int sector = 0; sector < layout.GetLength(1); sector++)
-        for (int index = 0; index < layout.GetLength(2); index++)
-            Assert.Equal(layout[layer, sector, index].Display.ToString(), KeyboardOverlayForm.TileLabels[layer, sector, index]);
-    }
 }

@@ -65,7 +65,7 @@ public class TouchWheelTests
                         continue;
 
                     Assert.InRange(s.Sector, 0, 7);
-                    Assert.NotEqual(0, ControllerPoller.KeyboardLayout[layer, s.Sector, s.Ring].Vk);
+                    Assert.NotEqual(VirtualKey.None, Daisywheel.Layout[layer, s.Sector, s.Ring].Key);
                 }
             }
         }

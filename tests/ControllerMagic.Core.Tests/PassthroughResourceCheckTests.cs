@@ -39,7 +39,8 @@ public sealed class PassthroughResourceCheckTests : IDisposable
             {
                 _checks++;
                 return 0;
-            });
+            },
+            logResourceUsage: _ => { });
     }
 
     public void Dispose() => _controller.Shutdown();

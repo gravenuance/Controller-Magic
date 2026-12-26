@@ -1,14 +1,11 @@
-using System.Drawing;
-using ControllerMagic;
-
 namespace ControllerMagic.Tests;
 
-// Records each SendInput batch; Accept decides how many events of the next batches Windows "inserts".
+// Records each batch; Reject makes the system drop the next ones, as Windows does for an elevated window.
 internal sealed class FakeDesktopInput : IDesktopInput
 {
-    public List<INPUT[]> Batches { get; } = [];
+    public List<InputEvent[]> Batches { get; } = [];
 
-    public Func<int, uint>? Accept { get; set; }
+    public bool Reject { get; set; }
 
     public Point CursorPosition { get; set; }
 
@@ -16,10 +13,10 @@ internal sealed class FakeDesktopInput : IDesktopInput
 
     public List<Point> CursorPositionsSet { get; } = [];
 
-    public uint Send(ReadOnlySpan<INPUT> inputs)
+    public bool Send(ReadOnlySpan<InputEvent> inputs)
     {
         Batches.Add(inputs.ToArray());
-        return Accept?.Invoke(inputs.Length) ?? (uint)inputs.Length;
+        return !Reject;
     }
 
     public void SetCursorPosition(Point position) => CursorPositionsSet.Add(position);

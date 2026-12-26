@@ -1,234 +1,9 @@
-﻿using System.Runtime.InteropServices;
-
-namespace ControllerMagic
+﻿namespace ControllerMagic
 {
     internal readonly record struct WheelSelection(int Sector, int Ring);
 
     internal sealed class ControllerPoller : IDisposable
     {
-        internal struct KeyEntry
-        {
-            public ushort Vk;
-            public char Display;
-            public bool HasMod;
-
-            public KeyEntry(ushort vk, char display, bool hasMod = false)
-            {
-                Vk = vk;
-                Display = display;
-                HasMod = hasMod;
-            }
-        }
-
-        // VK aliases
-        private const ushort VK_0 = 0x30;
-        private const ushort VK_1 = 0x31;
-        private const ushort VK_2 = 0x32;
-        private const ushort VK_3 = 0x33;
-        private const ushort VK_4 = 0x34;
-        private const ushort VK_5 = 0x35;
-        private const ushort VK_6 = 0x36;
-        private const ushort VK_7 = 0x37;
-        private const ushort VK_8 = 0x38;
-        private const ushort VK_9 = 0x39;
-
-        // letters
-        private const ushort VK_A = 0x41;
-        private const ushort VK_B = 0x42;
-        private const ushort VK_C = 0x43;
-        private const ushort VK_D = 0x44;
-        private const ushort VK_E = 0x45;
-        private const ushort VK_F = 0x46;
-        private const ushort VK_G = 0x47;
-        private const ushort VK_H = 0x48;
-        private const ushort VK_I = 0x49;
-        private const ushort VK_J = 0x4A;
-        private const ushort VK_K = 0x4B;
-        private const ushort VK_L = 0x4C;
-        private const ushort VK_M = 0x4D;
-        private const ushort VK_N = 0x4E;
-        private const ushort VK_O = 0x4F;
-        private const ushort VK_P = 0x50;
-        private const ushort VK_Q = 0x51;
-        private const ushort VK_R = 0x52;
-        private const ushort VK_S = 0x53;
-        private const ushort VK_T = 0x54;
-        private const ushort VK_U = 0x55;
-        private const ushort VK_V = 0x56;
-        private const ushort VK_W = 0x57;
-        private const ushort VK_X = 0x58;
-        private const ushort VK_Y = 0x59;
-        private const ushort VK_Z = 0x5A;
-
-        // punctuation (US layout)
-        private const ushort VK_OEM_MINUS = 0xBD; // -
-        private const ushort VK_OEM_PLUS = 0xBB; // =
-        private const ushort VK_OEM_COMMA = 0xBC; // ,
-        private const ushort VK_OEM_PERIOD = 0xBE; // .
-        private const ushort VK_OEM_1 = 0xBA; // ; :
-        private const ushort VK_OEM_2 = 0xBF; // / ?
-        private const ushort VK_OEM_3 = 0xC0; // ` ~
-        private const ushort VK_OEM_4 = 0xDB; // [
-        private const ushort VK_OEM_5 = 0xDC; // \
-        private const ushort VK_OEM_6 = 0xDD; // ]
-        private const ushort VK_OEM_7 = 0xDE; // ' "
-
-        private static readonly KeyEntry[,,] Daisywheel =
-        {
-            {
-                {
-                    new KeyEntry(VK_E, 'e'),
-                    new KeyEntry(VK_H, 'h'),
-                    new KeyEntry(VK_G, 'g'),
-                    new KeyEntry(VK_Q,    'q'),
-                },
-
-                {
-                    new KeyEntry(VK_T, 't'),
-                    new KeyEntry(VK_D, 'd'),
-                    new KeyEntry(VK_Y, 'y'),
-                    new KeyEntry(VK_Z, 'z'),
-                },
-
-                {
-                    new KeyEntry(VK_A, 'a'),
-                    new KeyEntry(VK_L, 'l'),
-                    new KeyEntry(VK_W, 'w'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_O, 'o'),
-                    new KeyEntry(VK_C, 'c'),
-                    new KeyEntry(VK_B, 'b'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_I, 'i'),
-                    new KeyEntry(VK_U, 'u'),
-                    new KeyEntry(VK_V, 'v'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_N, 'n'),
-                    new KeyEntry(VK_M, 'm'),
-                    new KeyEntry(VK_K, 'k'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_S, 's'),
-                    new KeyEntry(VK_P, 'p'),
-                    new KeyEntry(VK_J, 'j'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_R, 'r'),
-                    new KeyEntry(VK_F, 'f'),
-                    new KeyEntry(VK_X, 'x'),
-                    new KeyEntry(0, '\0'),
-                },
-            },
-            {
-                {
-                    new KeyEntry(VK_1, '1'),
-                    new KeyEntry(VK_9, '9'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_2, '2'),
-                    new KeyEntry(VK_0, '0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_3, '3'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_4, '4'),
-                    new KeyEntry(0,    '\0'),
-                    new KeyEntry(0,    '\0'),
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_5, '5'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                },
-                {
-                    new KeyEntry(VK_6, '6'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                },
-                {
-                    new KeyEntry(VK_7, '7'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                },
-                {
-                    new KeyEntry(VK_8, '8'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                    new KeyEntry(0, '\0'),
-                },
-            },
-            {
-                {
-                    new KeyEntry(VK_OEM_PERIOD, '.'),
-                    new KeyEntry(VK_OEM_COMMA,  ','),
-                    new KeyEntry(VK_OEM_2,      '?', true), // Shift+'/' for ? on US
-                    new KeyEntry(0,             '\0'),
-                },
-                {
-                    new KeyEntry(VK_1, '!', true),   // Shift+1
-                    new KeyEntry(VK_2, '@', true),   // Shift+2
-                    new KeyEntry(VK_3, '#', true),   // Shift+3
-                    new KeyEntry(0,    '\0'),
-                },
-                {
-                    new KeyEntry(VK_OEM_MINUS, '-'),
-                    new KeyEntry(VK_OEM_MINUS, '_', true), // with Shift
-                    new KeyEntry(VK_OEM_PLUS,  '+', true), // Shift+'='
-                    new KeyEntry(0,            '\0'),
-                },
-                {
-                    new KeyEntry(VK_OEM_PLUS, '='),
-                    new KeyEntry(VK_7,        '&', true), // Shift+7
-                    new KeyEntry(VK_8,        '*', true), // Shift+8
-                    new KeyEntry(0,           '\0'),
-                },
-                {
-                    new KeyEntry(VK_OEM_7, '\''),
-                    new KeyEntry(VK_OEM_7, '"', true),
-                    new KeyEntry(0,   '\0'),
-                    new KeyEntry(0,   '\0'),
-                },
-                {
-                    new KeyEntry(VK_OEM_1, ';'),
-                    new KeyEntry(VK_OEM_1, ':', true),
-                    new KeyEntry(0,   '\0'),
-                    new KeyEntry(0,   '\0'),
-                },
-                {
-                    new KeyEntry(VK_9,       '(', true), // Shift+9
-                    new KeyEntry(VK_0,       ')', true), // Shift+0
-                    new KeyEntry(VK_OEM_4,   '['),
-                    new KeyEntry(0,          '\0'),
-                },
-                {
-                    new KeyEntry(VK_OEM_6, ']'),
-                    new KeyEntry(VK_OEM_5, '\\'),
-                    new KeyEntry(VK_OEM_3, '`'),
-                    new KeyEntry(0,        '\0'),
-                },
-            }
-        };
-
         private Thread? _thread;
         private volatile bool _running;
 
@@ -236,28 +11,25 @@ namespace ControllerMagic
         // on and HidHide is installed, and hands it back to a fullscreen game.
         private readonly GamepadPassthroughController _passthrough;
 
-        public ControllerPoller()
-            : this(new InputEmulator(new Win32DesktopInput()))
-        {
-        }
-
-        internal ControllerPoller(InputEmulator input)
-            : this(new GamepadPassthroughController(), input)
-        {
-        }
-
-        internal ControllerPoller(GamepadPassthroughController passthrough, InputEmulator input)
-        {
-            _passthrough = passthrough;
-            _input = input;
-        }
-
         private readonly InputEmulator _input;
-        private readonly IdlePowerOff _idlePowerOff = new(TimeProvider.System, new BluetoothPowerOff());
-        private readonly TaskbarClickFollower _taskbarFollower = new(TimeProvider.System, new Win32DesktopWindows());
-        private readonly SoundOutputCycler _soundOutputs = new(new CoreAudioSoundOutputs());
+        private readonly FullscreenWatcher _fullscreen;
+        private readonly IdlePowerOff _idlePowerOff;
+        private readonly TaskbarClickFollower _taskbarFollower;
+        private readonly SoundOutputCycler _soundOutputs;
+        private readonly VolumeStepper _volume;
+        private readonly Func<IPollPacer> _createPacer;
 
-        private readonly VolumeStepper _volume = new(new CoreAudioVolume());
+        public ControllerPoller(PollerPlatform platform)
+        {
+            _passthrough = platform.Passthrough;
+            _input = new InputEmulator(platform.Input);
+            _fullscreen = new FullscreenWatcher(TimeProvider.System, platform.Foreground);
+            _idlePowerOff = new IdlePowerOff(TimeProvider.System, platform.PowerOff);
+            _taskbarFollower = new TaskbarClickFollower(TimeProvider.System, platform.Windows);
+            _soundOutputs = new SoundOutputCycler(platform.SoundOutputs);
+            _volume = new VolumeStepper(platform.Volume);
+            _createPacer = platform.CreatePacer;
+        }
 
         // Raised on a background thread with the output now in use, or null when switching failed.
         public event Action<SoundOutput?>? SoundOutputChanged;
@@ -300,7 +72,6 @@ namespace ControllerMagic
         public volatile bool IsControllerConnected;
         public string ControllerStatusText { get; private set; } = "No controller detected";
 
-        public static KeyEntry[,,] KeyboardLayout => Daisywheel;
         private static int StickDeadZone => AppSettings.Instance.StickDeadZone;
         private static int TouchpadSpeed => AppSettings.Instance.TouchpadSpeed;
         private static int ScrollDeadZone => AppSettings.Instance.ScrollDeadZone;
@@ -313,8 +84,6 @@ namespace ControllerMagic
         public int SlotIndex => _slotIndex;
 
         private PadButtons _prevButtons;
-        private static bool _watching;
-        private static bool _streaming;
 
         private PadButtons _lastRawButtons;
         private PadButtons _stableButtons;
@@ -367,199 +136,6 @@ namespace ControllerMagic
 
         public Task RefreshDriverStatusAsync() => Task.Run(_passthrough.RefreshDriverStatus);
 
-        internal static class FullscreenHelper
-        {
-            [DllImport("user32.dll")]
-            private static extern IntPtr GetForegroundWindow();
-
-            [DllImport("user32.dll")]
-            private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-
-            [DllImport("user32.dll")]
-            private static extern IntPtr GetDesktopWindow();
-
-            [DllImport("user32.dll")]
-            private static extern IntPtr GetShellWindow();
-
-            [DllImport("user32.dll")]
-            private static extern int GetWindowThreadProcessId(IntPtr hWnd, out int lpdwProcessId);
-
-            // A char[] marshals by pinning directly; StringBuilder here would make the interop
-            // marshaler allocate its own native buffer and copy through it twice (once into that
-            // buffer, once into the StringBuilder) for no benefit, since the result is only ever
-            // read once immediately below.
-            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-            private static extern int GetWindowText(IntPtr hWnd, char[] lpString, int nMaxCount);
-
-            [DllImport("user32.dll")]
-            private static extern int GetWindowTextLength(IntPtr hWnd);
-
-            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-            private static extern int GetClassName(IntPtr hWnd, char[] lpClassName, int nMaxCount);
-
-            // Windows 10+ pads a normal (bordered/maximized) window's GetWindowRect with an
-            // invisible ~8px resize border on each side that isn't visually real - a maximized
-            // video player can be genuinely edge-to-edge on screen while GetWindowRect reports it
-            // as a few pixels short/over. DWMWA_EXTENDED_FRAME_BOUNDS returns the actual visual
-            // bounds instead, which lines up exactly with the monitor for both true borderless
-            // fullscreen (a WS_POPUP window with no frame, where this already equals GetWindowRect)
-            // and a maximized bordered window (where it doesn't).
-            [DllImport("dwmapi.dll")]
-            private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
-
-            private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
-
-            [StructLayout(LayoutKind.Sequential)]
-            private struct RECT
-            {
-                public int Left;
-                public int Top;
-                public int Right;
-                public int Bottom;
-            }
-
-            private static readonly IntPtr DesktopHandle = GetDesktopWindow();
-            private static readonly IntPtr ShellHandle = GetShellWindow();
-
-            private static long _lastCheckTick;
-            private static bool _lastResult;
-
-            // None of this (monitor layout, foreground process, window title) changes meaningfully
-            // within a 100ms window, but the poll loop calls this every ~8ms - re-enumerating
-            // monitors and resolving the process/title that often is pure waste for state that's
-            // effectively static between checks. Throttling to 10Hz cuts the expensive path by
-            // ~12x with no perceptible change in responsiveness.
-            private const int RecheckIntervalMs = 100;
-
-            public static bool IsBlockedFullscreen()
-            {
-                long now = Environment.TickCount64;
-                if (now - _lastCheckTick < RecheckIntervalMs)
-                    return _lastResult;
-                _lastCheckTick = now;
-                _lastResult = ComputeIsBlockedFullscreen(out IntPtr hWnd, out string? name);
-                LogBlockingWindowChange(_lastResult ? hWnd : IntPtr.Zero, name);
-                return _lastResult;
-            }
-
-            private static IntPtr _blockingWindow;
-
-            // Which window took the pad away is otherwise invisible after the fact; logged only
-            // when it changes, by process and window class (the title can hold personal data).
-            private static void LogBlockingWindowChange(IntPtr blockingWindow, string? name)
-            {
-                if (blockingWindow == _blockingWindow)
-                    return;
-
-                if (blockingWindow == IntPtr.Zero)
-                    AppLog.Default.Info("FullscreenHelper: controller input resumed");
-                else
-                    AppLog.Default.Info($"FullscreenHelper: controller input suspended for fullscreen window of {name ?? "an unreadable process"} (class {GetWindowClass(blockingWindow)})");
-
-                _blockingWindow = blockingWindow;
-            }
-
-            private static bool ComputeIsBlockedFullscreen(out IntPtr hWnd, out string? name)
-            {
-                name = null;
-                hWnd = GetForegroundWindow();
-                if (hWnd == IntPtr.Zero || hWnd == DesktopHandle || hWnd == ShellHandle)
-                    return false;
-
-                bool gotExtendedBounds = DwmGetWindowAttribute(
-                    hWnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT rect, Marshal.SizeOf<RECT>()) == 0;
-
-                if (!gotExtendedBounds && !GetWindowRect(hWnd, out rect))
-                    return false;
-
-                // A window only counts as fullscreen if it exactly matches one monitor's bounds on
-                // all four sides. Matching width/height alone (the old check) can also be true for
-                // a window that's merely the right size but positioned elsewhere - e.g. straddling
-                // a monitor boundary - without actually covering any single monitor.
-                if (!MatchesAScreen(rect))
-                {
-                    _watching = false;
-                    _streaming = false;
-                    return false;
-                }
-
-                _ = GetWindowThreadProcessId(hWnd, out int pid);
-                name = ProcessNames.NameFor(hWnd, pid);
-                if (name != null)
-                {
-                    var title = GetWindowTitle(hWnd);
-
-                    _watching = ContainsAny(name, AppSettings.Instance.WatchedProcessNames);
-
-                    // 'S' (Skip Intro) only makes sense for actual streaming services: something
-                    // with a known streaming service name in its title, or Edge itself, since the
-                    // Windows Store apps for these services (Netflix, Prime Video, Disney+, etc.)
-                    // are usually just an Edge WebView host under the hood and don't always surface
-                    // the service name in their title.
-                    _streaming = name.Contains("edge", StringComparison.OrdinalIgnoreCase) ||
-                        ContainsAny(title, AppSettings.Instance.StreamingServiceNames);
-
-                    if (_watching || _streaming)
-                        return false;
-                }
-
-                _watching = false;
-                _streaming = false;
-                return true;
-            }
-
-            private static readonly ProcessNameCache ProcessNames = new();
-
-            private static bool MatchesAScreen(RECT rect)
-            {
-                foreach (var screen in Screen.AllScreens)
-                {
-                    var bounds = screen.Bounds;
-                    if (rect.Left == bounds.Left && rect.Top == bounds.Top && rect.Right == bounds.Right && rect.Bottom == bounds.Bottom)
-                        return true;
-                }
-
-                return false;
-            }
-
-            // Case-insensitive, ignoring blank and padded entries, without allocating per entry.
-            private static bool ContainsAny(ReadOnlySpan<char> text, List<string> needles)
-            {
-                foreach (string needle in needles)
-                {
-                    var trimmed = needle.AsSpan().Trim();
-                    if (!trimmed.IsEmpty && text.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
-                        return true;
-                }
-
-                return false;
-            }
-
-            private static string GetWindowClass(IntPtr hWnd)
-            {
-                var buffer = new char[256];
-                int copied = GetClassName(hWnd, buffer, buffer.Length);
-                return copied > 0 ? new string(buffer, 0, copied) : "unknown";
-            }
-
-            // Only the poll thread calls this.
-            private static char[] _titleBuffer = new char[256];
-
-            // Valid until the next call: reusing one buffer saves a char[] and a string per check.
-            private static ReadOnlySpan<char> GetWindowTitle(IntPtr hWnd)
-            {
-                int length = GetWindowTextLength(hWnd);
-                if (length == 0)
-                    return default;
-
-                if (_titleBuffer.Length < length + 1)
-                    _titleBuffer = new char[length + 1];
-
-                int copied = GetWindowText(hWnd, _titleBuffer, _titleBuffer.Length);
-                return copied > 0 ? _titleBuffer.AsSpan(0, copied) : default;
-            }
-        }
-
         private void Loop()
         {
             _passthrough.AllowListBeforeDeviceScan();
@@ -567,7 +143,7 @@ namespace ControllerMagic
             // Constructed and used only on this thread: SDL's event queue is meant to be pumped
             // consistently from a single thread for its whole lifetime.
             using var sdlPadReader = new Sdl3PadReader(TimeProvider.System);
-            using var pacer = new PollPacer();
+            using var pacer = _createPacer();
 
             try
             {
@@ -623,7 +199,7 @@ namespace ControllerMagic
                 return pausedSleepMs;
             }
 
-            bool blockedFullscreen = (_padPresent || _passthrough.HidesPad) && FullscreenHelper.IsBlockedFullscreen();
+            bool blockedFullscreen = (_padPresent || _passthrough.HidesPad) && _fullscreen.IsBlocked();
             _passthrough.SetFullscreenSuspended(blockedFullscreen);
             var mode = ControllerLights.ComputeMode(blockedFullscreen, _keyboardMode, sdlPadReader.Battery);
             if (ControllerLights.LightbarFor(mode) is { } lightbar)
@@ -653,7 +229,7 @@ namespace ControllerMagic
                 _idlePowerOff.Observe(pad, sdlPadReader.BluetoothAddress, thresholds, TimeSpan.FromMinutes(AppSettings.Instance.ControllerIdleOffMinutes));
 
             // A pad that arrives while a game is fullscreen must be left to the game from its first tick.
-            if (gotPad && !_padPresent && FullscreenHelper.IsBlockedFullscreen())
+            if (gotPad && !_padPresent && _fullscreen.IsBlocked())
             {
                 _padPresent = true;
                 _idlePowerOff.Reset();
@@ -957,7 +533,7 @@ namespace ControllerMagic
             return 1.0 / (1.0 + Math.Exp(-steepness * (heldSeconds - midpoint)));
         }
 
-        private const int WheelNotch = 120; // one wheel "notch" in Windows
+        private const int WheelNotch = 120; // in InputEvent.Delta's unit
 
         private void HandleScroll(short ry, short rx)
         {
@@ -1040,17 +616,6 @@ namespace ControllerMagic
                 KeyboardModeChanged?.Invoke(_keyboardMode);
             }
 
-            const ushort VK_BACK = 0x08; // Backspace
-            const ushort VK_ESCAPE = 0x1B;
-            const ushort VK_RETURN = 0x0D;
-            const ushort VK_LEFT = 0x25;
-            const ushort VK_UP = 0x26;
-            const ushort VK_RIGHT = 0x27;
-            const ushort VK_DOWN = 0x28;
-            const ushort VK_MEDIA_PLAY_PAUSE = 0xB3;
-            const ushort VK_CTRL = 0x11;
-            const ushort VK_SHIFT = 0x10;
-
             // Driven directly off current state (not edges) so the button can never get stuck
             // down if keyboard mode is toggled while A or the touchpad is still held.
             _input.SetLeftButtonState(!_keyboardMode && (A_down || _touchpadHoldsLeft));
@@ -1082,48 +647,48 @@ namespace ControllerMagic
                     Down_pressed = false;
                 }
 
-                if (B_pressed && !_streaming)
-                    _input.SendKey(VK_BACK);
+                if (B_pressed && !_fullscreen.Streaming)
+                    _input.SendKey(VirtualKey.Backspace);
                 else if (B_pressed)
-                    _input.SendKey(VK_ESCAPE);
+                    _input.SendKey(VirtualKey.Escape);
 
                 // 'S' is only bound to Skip Intro for actual streaming services - see the
-                // _streaming computation in FullscreenHelper. Generic fullscreen apps (VLC, Steam,
+                // Streaming computation in FullscreenWatcher. Generic fullscreen apps (VLC, Steam,
                 // Explorer, etc.) fall through to a plain right-click instead.
-                if (X_pressed && _streaming)
-                    _input.SendKey(VK_S);
+                if (X_pressed && _fullscreen.Streaming)
+                    _input.SendKey(VirtualKey.S);
                 else if (X_pressed)
                     _input.RightClick();
 
                 if (Y_pressed)
-                    _input.SendKey(VK_MEDIA_PLAY_PAUSE);
+                    _input.SendKey(VirtualKey.MediaPlayPause);
 
-                if (_watching || _streaming)
+                if (_fullscreen.Watching || _fullscreen.Streaming)
                 {
                     if (Up_pressed)
-                        _input.SendKey(VK_UP);
+                        _input.SendKey(VirtualKey.Up);
                     if (Down_pressed)
-                        _input.SendKey(VK_DOWN);
+                        _input.SendKey(VirtualKey.Down);
                     if (Left_pressed)
-                        _input.SendKey(VK_LEFT);
+                        _input.SendKey(VirtualKey.Left);
                     if (Right_pressed)
-                        _input.SendKey(VK_RIGHT);
+                        _input.SendKey(VirtualKey.Right);
 
                     // Netflix's documented shortcut for previous/next episode.
                     if (LB_pressed)
-                        _input.SendKeyWithModifier(VK_SHIFT, VK_LEFT);
+                        _input.SendKeyWithModifier(VirtualKey.Shift, VirtualKey.Left);
                     if (RB_pressed)
-                        _input.SendKeyWithModifier(VK_SHIFT, VK_RIGHT);
+                        _input.SendKeyWithModifier(VirtualKey.Shift, VirtualKey.Right);
                 }
                 if (RS_pressed && !A_down)
-                    _input.LeftClickWithModifier(VK_CTRL);
+                    _input.LeftClickWithModifier(VirtualKey.Control);
             }
 
             if (Start_pressed)
-                _input.SendKey(VK_RETURN);
+                _input.SendKey(VirtualKey.Enter);
 
             if (Back_pressed)
-                _input.SendKey(VK_ESCAPE);
+                _input.SendKey(VirtualKey.Escape);
 
             _prevButtons = buttons;
         }
@@ -1199,10 +764,6 @@ namespace ControllerMagic
             bool Left_pressed = WasPressed(buttons, PadButtons.DPadLeft);
             bool Right_pressed = WasPressed(buttons, PadButtons.DPadRight);
 
-            const ushort VK_BACK = 0x08;
-            const ushort VK_SPACE = 0x20;
-            const ushort VK_PERIOD = 0xBE;
-
             if (Left_pressed || LT_pressed)
             {
                 _keyboardLayer = (_keyboardLayer + 2) % 3;   // backwards (0<-1<-2)
@@ -1217,21 +778,21 @@ namespace ControllerMagic
             if (X_pressed)
             {
                 // Backspace
-                _input.SendKey(VK_BACK);
+                _input.SendKey(VirtualKey.Backspace);
                 return;
             }
 
             if (Y_pressed)
             {
                 // Space
-                _input.SendKey(VK_SPACE);
+                _input.SendKey(VirtualKey.Space);
                 return;
             }
 
             if (B_pressed)
             {
                 // Period
-                _input.SendKey(VK_PERIOD);
+                _input.SendKey(VirtualKey.Period);
                 return;
             }
 
@@ -1279,17 +840,16 @@ namespace ControllerMagic
 
         private void EmitDaisywheelKey(int layer, int sector, int index)
         {
-            var entry = Daisywheel[layer, sector, index];
-            if (entry.Vk == 0)
+            var entry = Daisywheel.Layout[layer, sector, index];
+            if (entry.Key == VirtualKey.None)
                 return;
             if (entry.HasMod)
             {
-                const ushort VK_SHIFT = 0x10;
-                _input.SendKeyWithModifier(VK_SHIFT, entry.Vk);
+                _input.SendKeyWithModifier(VirtualKey.Shift, entry.Key);
             }
             else
             {
-                _input.SendKey(entry.Vk);
+                _input.SendKey(entry.Key);
             }
 
             DaisywheelKeyTyped?.Invoke(entry.Display);
@@ -1299,7 +859,7 @@ namespace ControllerMagic
             int count = 0;
             for (int i = 0; i < 4; i++)
             {
-                if (Daisywheel[layer, sector, i].Vk != 0)
+                if (Daisywheel.Layout[layer, sector, i].Key != VirtualKey.None)
                     count++;
             }
             return count;

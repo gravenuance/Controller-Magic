@@ -1,12 +1,10 @@
 using Microsoft.Extensions.Time.Testing;
-using SDL;
 using Xunit;
-using static SDL.SDL3;
 
 namespace ControllerMagic.Tests;
 
-// Runs the real SDL with virtual pads only. SDL is process-wide, so every test that starts it
-// belongs in this class, whose tests never run in parallel.
+// Runs the real SDL with virtual pads only.
+[Collection(VirtualPad.SdlCollection)]
 public sealed class Sdl3PadReaderTests : IDisposable
 {
     // Serials follow the order the pads arrived in.
@@ -23,10 +21,7 @@ public sealed class Sdl3PadReaderTests : IDisposable
 
     public Sdl3PadReaderTests()
     {
-        // Pads plugged into the machine running the tests stay out of them.
-        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
-        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
-        SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
+        VirtualPad.IgnoreRealPads();
 
         _reader = new Sdl3PadReader(_clock);
         _first = new VirtualPad();

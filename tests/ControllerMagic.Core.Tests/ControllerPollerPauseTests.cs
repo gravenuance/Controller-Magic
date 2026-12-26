@@ -8,7 +8,7 @@ public class ControllerPollerPauseTests
     public void StandDownIfPaused_WhenPaused_StandsDownAndWaitsTheSlowInterval()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         harness.TickWithPad();
         poller.Paused = true;
 
@@ -23,7 +23,7 @@ public class ControllerPollerPauseTests
     public void StandDownIfPaused_WhenRunning_LeavesEverythingAlone()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         harness.TickWithPad();
 
         int? sleepMs = poller.StandDownIfPaused();
@@ -37,7 +37,7 @@ public class ControllerPollerPauseTests
     public void StandDownForPause_WhilePassthroughActive_UncloaksTheRealPad()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         harness.TickWithPad();
 
         poller.StandDownForPause();
@@ -48,7 +48,7 @@ public class ControllerPollerPauseTests
     [Fact]
     public void StandDownForPause_InKeyboardMode_LeavesItAndTellsTheOverlay()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         poller.ProcessButtons(new PadState { IsConnected = true, Buttons = PadButtons.LeftThumb });
         Assert.True(poller.KeyboardMode);
         var raised = new List<bool>();
@@ -63,7 +63,7 @@ public class ControllerPollerPauseTests
     [Fact]
     public void StandDownForPause_OutsideKeyboardMode_RaisesNoKeyboardChange()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         var raised = new List<bool>();
         poller.KeyboardModeChanged += raised.Add;
 
@@ -75,7 +75,7 @@ public class ControllerPollerPauseTests
     [Fact]
     public void StandDownForPause_ReportsPausedAndNoController()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         poller.IsControllerConnected = true;
 
         poller.StandDownForPause();
@@ -87,7 +87,7 @@ public class ControllerPollerPauseTests
     [Fact]
     public void TrackConnection_NamesThePadInUse_AndAgainAfterAPause()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         var dualSense = new PadConnection("DualSense", Identity: null, Serial: 1);
 
         poller.TrackConnection(dualSense);
@@ -109,13 +109,13 @@ public class ControllerPollerPauseTests
     public void StandDownForPause_ClickHeldOnA_IsReleased()
     {
         var desktop = new FakeDesktopInput();
-        using var poller = new ControllerPoller(new InputEmulator(desktop));
+        using var poller = TestPoller.Create(input: desktop);
         poller.ProcessButtons(new PadState { IsConnected = true, Buttons = PadButtons.A });
-        Assert.Equal(InputEmulator.MOUSEEVENTF_LEFTDOWN, Assert.Single(desktop.Batches)[0].U.mi.dwFlags);
+        Assert.Equal(InputAction.LeftDown, Assert.Single(desktop.Batches)[0].Action);
 
         poller.StandDownForPause();
 
         Assert.Equal(2, desktop.Batches.Count);
-        Assert.Equal(InputEmulator.MOUSEEVENTF_LEFTUP, desktop.Batches[1][0].U.mi.dwFlags);
+        Assert.Equal(InputAction.LeftUp, desktop.Batches[1][0].Action);
     }
 }

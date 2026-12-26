@@ -9,6 +9,9 @@ namespace ControllerMagic.Tests;
 // what the app sends to its lights is recorded here.
 internal sealed unsafe class VirtualPad : IDisposable
 {
+    // SDL is process-wide, so every test class that starts it joins this collection, which runs one test at a time.
+    public const string SdlCollection = "SDL";
+
     private const ushort SonyVendorId = 0x054C;
     private const ushort DualSenseProductId = 0x0CE6;
     private const int PlayerLightsOffset = 43;
@@ -36,6 +39,14 @@ internal sealed unsafe class VirtualPad : IDisposable
         _id = SDL_AttachVirtualJoystick(&desc);
         if (_id == 0)
             throw new InvalidOperationException($"No virtual pad: {SDL_GetError()}");
+    }
+
+    // Pads plugged into the machine running the tests stay out of them. Call before SDL starts.
+    public static void IgnoreRealPads()
+    {
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
     }
 
     public List<Color> LightbarColors { get; } = [];

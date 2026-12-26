@@ -10,7 +10,7 @@ public class ControllerPollerStopTests
     {
         var harness = new PassthroughHarness();
         harness.TickWithPad();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         using var release = new ManualResetEventSlim();
         poller.StartThread(() => release.Wait(TestContext.Current.CancellationToken));
 
@@ -31,7 +31,7 @@ public class ControllerPollerStopTests
     public void Stop_CalledAgainAfterGivingUp_DoesNotWaitAgain()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         using var release = new ManualResetEventSlim();
         poller.StartThread(() => release.Wait(TestContext.Current.CancellationToken));
 
@@ -51,7 +51,7 @@ public class ControllerPollerStopTests
     public void Stop_PollThreadEnds_ReportsAJoin()
     {
         var harness = new PassthroughHarness();
-        using var poller = new ControllerPoller(harness.Controller, new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create(harness.Controller);
         poller.StartThread(() => { });
 
         Assert.True(poller.Stop(Timeout.InfiniteTimeSpan));

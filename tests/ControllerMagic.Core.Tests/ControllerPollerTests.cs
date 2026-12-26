@@ -5,8 +5,6 @@ namespace ControllerMagic.Tests;
 
 public class ControllerPollerTests
 {
-    private static ControllerPoller NewPoller() => new(new InputEmulator(new FakeDesktopInput()));
-
     [Theory]
     [InlineData(true, true, false, CycleDirection.Next)]
     [InlineData(true, false, true, CycleDirection.Previous)]
@@ -194,7 +192,7 @@ public class ControllerPollerTests
     [Fact]
     public void ProcessKeyboardMode_StickDriftsJustPastTheEdge_KeepsTheSelection()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         poller.ProcessKeyboardMode(new PadState { IsConnected = true, LeftThumbX = -5513, LeftThumbY = 19225 });
 
         poller.ProcessKeyboardMode(new PadState { IsConnected = true, LeftThumbX = -8135, LeftThumbY = 18271 });
@@ -206,7 +204,7 @@ public class ControllerPollerTests
     [Fact]
     public void ProcessKeyboardMode_FingerDriftsJustPastTheEdge_KeepsTheSelection()
     {
-        using var poller = new ControllerPoller(new InputEmulator(new FakeDesktopInput()));
+        using var poller = TestPoller.Create();
         poller.ProcessKeyboardMode(new PadState { IsConnected = true, TouchActive = true, TouchX = 0.5f, TouchY = 0.1f });
 
         poller.ProcessKeyboardMode(new PadState { IsConnected = true, TouchActive = true, TouchX = 0.337f, TouchY = 0.135f });
@@ -236,7 +234,7 @@ public class ControllerPollerTests
     [Fact]
     public void DebounceButtons_FirstReading_IsNotTrustedYet()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
 
         PadButtons result = poller.DebounceButtons(PadButtons.A);
 
@@ -246,7 +244,7 @@ public class ControllerPollerTests
     [Fact]
     public void DebounceButtons_TwoConsecutiveIdenticalReadings_BecomesStable()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
 
         poller.DebounceButtons(PadButtons.A);
         PadButtons result = poller.DebounceButtons(PadButtons.A);
@@ -257,7 +255,7 @@ public class ControllerPollerTests
     [Fact]
     public void DebounceButtons_SingleTickFlicker_DoesNotDisturbAnAlreadyStableValue()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
         poller.DebounceButtons(PadButtons.A);
         poller.DebounceButtons(PadButtons.A); // now stable at A
 
@@ -273,7 +271,7 @@ public class ControllerPollerTests
     [Fact]
     public void DebounceButtons_SustainedChange_EventuallyBecomesStable()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
         poller.DebounceButtons(PadButtons.A);
         poller.DebounceButtons(PadButtons.A); // stable at A
 
@@ -286,7 +284,7 @@ public class ControllerPollerTests
     [Fact]
     public void Reconnect_ButtonHeldAtDropThenReleased_IsNotReportedAgain()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
         poller.FilterButtons(PadButtons.A);
         poller.FilterButtons(PadButtons.A); // stable at A
 
@@ -298,7 +296,7 @@ public class ControllerPollerTests
     [Fact]
     public void Reconnect_ButtonHeldThroughTheDrop_IsIgnoredUntilReleased()
     {
-        using var poller = NewPoller();
+        using var poller = TestPoller.Create();
         poller.FilterButtons(PadButtons.B);
         poller.FilterButtons(PadButtons.B);
 

@@ -62,7 +62,7 @@ namespace ControllerMagic
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += OnSettingsClick;
 
-            _controllerPoller = new ControllerPoller();
+            _controllerPoller = WindowsPoller.Create();
             _controllerPoller.KeyboardModeChanged += OnKeyboardModeChanged;
             _controllerPoller.PassthroughNoticeRaised += OnPassthroughNotice;
             _controllerPoller.SoundOutputChanged += OnSoundOutputChanged;
