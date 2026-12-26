@@ -31,6 +31,11 @@ public class SystemCommandTests
     }
 
     [Fact]
+    public void MissingProgram_ThrowsAnExpectedFailure() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            SystemCommand.Run(Path.Combine(AppContext.BaseDirectory, "no-such-program"), [], TimeSpan.FromSeconds(30)));
+
+    [Fact]
     public void UsersLanguage_IsNotUsed() =>
         Assert.Equal("C.UTF-8", RunScript("echo $LC_ALL", "echo %LC_ALL%").Trim());
 }

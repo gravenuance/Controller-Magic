@@ -44,35 +44,8 @@ internal static class Program
             Console.Error.WriteLine($"Controller Magic crashed. Details are in {log.FilePath}"));
         reporter.Attach();
 
-        try
-        {
-            Request? end;
-            using (var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path))
-            {
-                // A second start quietly exits, as on Windows.
-                if (instance is null)
-                    return 0;
-
-                end = RunOnlyCopy(log);
-            }
-
-            // Only once the file is unlocked, or the new copy exits as a second one.
-            if (end == Request.Restart)
-                Relaunch(log);
-            return end is null ? 1 : 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.Error("Couldn't start", ex);
-            Console.Error.WriteLine($"Controller Magic can't start: {ex.Message}");
-            return 1;
-        }
-    }
-
-    // Returns what ended it, or null when it couldn't start.
-    private static Request? RunOnlyCopy(AppLog log)
-    {
-        // First, as a signal nobody listens for ends the app, and SDL would take over the first two.
+        // First, as a signal nobody listens for ends the app, and SDL would take over the first two. Until
+        // the end, so that one during a restart counts too.
         using var requests = new BlockingCollection<Request>();
         PosixSignalRegistration On(PosixSignal signal, Request request) => PosixSignalRegistration.Create(signal, context =>
         {
@@ -84,6 +57,35 @@ internal static class Program
         using var pause = On(SigUsr1, Request.TogglePause);
         using var restart = On(SigUsr2, Request.Restart);
 
+        try
+        {
+            Request? end;
+            using (var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path))
+            {
+                // A second start quietly exits, as on Windows.
+                if (instance is null)
+                    return 0;
+
+                end = RunOnlyCopy(log, requests);
+            }
+
+            if (end is null)
+                return 1;
+
+            // Only once the file is unlocked, or the new copy exits as a second one.
+            return end == Request.Restart && !requests.Contains(Request.Stop) && !TryRelaunch(log) ? 1 : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Error("Couldn't start", ex);
+            Console.Error.WriteLine($"Controller Magic can't start: {ex.Message}");
+            return 1;
+        }
+    }
+
+    // Returns what ended it, or null when it couldn't start.
+    private static Request? RunOnlyCopy(AppLog log, BlockingCollection<Request> requests)
+    {
         string? version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         log.Info($"Controller Magic {version} for Linux starting from {Environment.ProcessPath}");
         log.Info($"Not on Linux yet: {NotOnLinuxYet.Features}");
@@ -110,17 +112,19 @@ internal static class Program
         return request;
     }
 
-    private static void Relaunch(AppLog log)
+    private static bool TryRelaunch(AppLog log)
     {
         // Before the new copy writes to the same file.
         log.Flush();
         try
         {
             Process.Start(Environment.ProcessPath!)?.Dispose();
+            return true;
         }
         catch (Win32Exception ex)
         {
             log.Error("Couldn't start again", ex);
+            return false;
         }
     }
 

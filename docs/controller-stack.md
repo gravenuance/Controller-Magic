@@ -96,6 +96,7 @@ Still to be seen on a real desktop: how the desktop's own pointer acceleration f
 
 `BluezPowerOff` runs `busctl`, which comes with systemd, asks BlueZ for its devices and calls `Disconnect` on the connected one with the pad's address. BlueZ allows this to every user. `BluezBusTests` checks it with the real `busctl` and a mock BlueZ.
 
+- **`busctl`'s JSON isn't used.** Up to systemd 259.5, which Ubuntu 26.04 came with, it fails as soon as BlueZ lists a device with manufacturer data.
 - **A pad on USB is left alone.** BlueZ may know its address from an earlier pairing, but doesn't list it as connected.
 - **The address comes from the kernel when SDL has none** (`LinuxInputDevice`). SDL reports it only for a pad it reads through hidraw, which Ubuntu doesn't allow without Steam's udev rules. The kernel has it for every Bluetooth pad, so Xbox pads can be switched off too, which they can't on Windows.
 
