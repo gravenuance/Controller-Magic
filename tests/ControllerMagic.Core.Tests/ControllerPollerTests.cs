@@ -188,7 +188,6 @@ public class ControllerPollerTests
         Assert.Equal(expected, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current));
     }
 
-    // 16 degrees left of straight up is inside sector 0, 24 just past its edge.
     // Nothing on screen would say that the mouse now types instead.
     [Fact]
     public void LeftStickClick_NothingShowsTheWheel_KeepsTheMouse()
@@ -203,6 +202,7 @@ public class ControllerPollerTests
         Assert.Equal([new InputEvent(InputAction.LeftDown)], Assert.Single(input.Batches));
     }
 
+    // 16 degrees left of straight up is inside sector 0, 24 just past its edge.
     [Fact]
     public void ProcessKeyboardMode_StickDriftsJustPastTheEdge_KeepsTheSelection()
     {
