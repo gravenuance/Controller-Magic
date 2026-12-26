@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Controller Magic" />
+    <InternalsVisibleTo Include="controller-magic" />
+    <InternalsVisibleTo Include="ControllerMagic.Linux.Tests" />
     <InternalsVisibleTo Include="ControllerMagic.Tests" />
     <InternalsVisibleTo Include="ControllerMagic.Core.Tests" />
   </ItemGroup>

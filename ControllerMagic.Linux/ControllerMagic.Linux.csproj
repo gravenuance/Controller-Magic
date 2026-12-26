@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>controller-magic</AssemblyName>
+    <RootNamespace>ControllerMagic</RootNamespace>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+    <!-- English only, and a self-contained build then needs no ICU library on the system. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <Product>Controller Magic</Product>
+    <Description>Turn a controller into a mouse, keyboard, and media remote.</Description>
+    <!-- Not released yet; docs/adr/0004-shared-core-for-linux.md. -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ControllerMagic.Linux.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ControllerMagic.Core\ControllerMagic.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -90,10 +90,10 @@ internal sealed class SettingsStore : IDisposable
         _log = log;
     }
 
-    // %LocalAppData%, not next to the exe: installs under Program Files aren't writable by a
+    // The user's own folder, not next to the exe: installs under Program Files aren't writable by a
     // standard user. The old next-to-the-exe file is picked up once as the legacy path.
     internal static SettingsStore CreateDefault() => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ControllerMagic", "settings.json"),
+        Path.Combine(AppPaths.Settings(), "settings.json"),
         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json"),
         TimeProvider.System,
         AppLog.Default);

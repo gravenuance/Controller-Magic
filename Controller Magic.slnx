@@ -1,6 +1,10 @@
 <Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ControllerMagic.Linux.Tests/ControllerMagic.Linux.Tests.csproj" />
+  </Folder>
   <Project Path="Controller Magic/Controller Magic.csproj" />
   <Project Path="ControllerMagic.Core/ControllerMagic.Core.csproj" />
+  <Project Path="ControllerMagic.Linux/ControllerMagic.Linux.csproj" />
   <Project Path="tests/ControllerMagic.Core.Tests/ControllerMagic.Core.Tests.csproj" />
   <Project Path="tests/ControllerMagic.Tests/ControllerMagic.Tests.csproj" />
 </Solution>
