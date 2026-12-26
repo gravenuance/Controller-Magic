@@ -162,20 +162,23 @@ def check_device(device: evdev.InputDevice) -> None:
     check("and not for a controller", "ID_INPUT_JOYSTICK=1" not in properties)
 
 
-def check_files() -> None:
+def files_at_home() -> set[Path]:
+    return {path for path in HOME.rglob("*") if path.is_file()}
+
+
+def check_files(before: set[Path]) -> None:
     entry = AUTOSTART.read_text() if AUTOSTART.exists() else ""
     check("it starts at login", f'Exec="{APP}"' in entry.splitlines())
     check("the settings are in the config folder", SETTINGS.exists())
     check("the log is in the cache folder", LOG.exists())
-    leftovers = sorted(str(path.relative_to(HOME)) for path in HOME.rglob("*") if path.is_file()
-                       and not path.is_relative_to(HOME / "work") and path not in (LOG, LOCK, SETTINGS, AUTOSTART)
-                       and path.name not in (".bashrc", ".profile", ".bash_logout", ".motd_shown"))
-    check("and nothing else is left in the home folder", not leftovers, ", ".join(leftovers))
+    leftovers = files_at_home() - before - {LOG, LOCK, SETTINGS, AUTOSTART}
+    check("and nothing else is left in the home folder", not leftovers, ", ".join(map(str, leftovers)))
 
 
 def main() -> None:
     for folder in (".cache", ".config", ".local"):
         shutil.rmtree(HOME / folder, ignore_errors=True)
+    before = files_at_home()
 
     subprocess.run(["setfacl", "-b", "/dev/uinput"], check=True)
     refused = start()
@@ -193,7 +196,7 @@ def main() -> None:
     pad = plug()
     check_device(device)
     check_input(pad, device)
-    check_files()
+    check_files(before)
 
     second = start()
     check("a second copy, in another session, exits quietly", second.wait(WAIT) == 0 and second.stderr.read() == "")
