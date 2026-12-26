@@ -188,6 +188,20 @@ public class ControllerPollerTests
         Assert.Equal(expected, ControllerPoller.ComputeSector(lx, ly, deadZone: 6000, current));
     }
 
+    // Nothing on screen would say that the mouse now types instead.
+    [Fact]
+    public void LeftStickClick_NothingShowsTheWheel_KeepsTheMouse()
+    {
+        var input = new FakeDesktopInput();
+        using var poller = TestPoller.Create(input: input, showsKeyboardWheel: false);
+
+        poller.ProcessButtons(new PadState { IsConnected = true, Buttons = PadButtons.LeftThumb });
+        poller.ProcessButtons(new PadState { IsConnected = true, Buttons = PadButtons.A });
+
+        Assert.False(poller.KeyboardMode);
+        Assert.Equal([new InputEvent(InputAction.LeftDown)], Assert.Single(input.Batches));
+    }
+
     // 16 degrees left of straight up is inside sector 0, 24 just past its edge.
     [Fact]
     public void ProcessKeyboardMode_StickDriftsJustPastTheEdge_KeepsTheSelection()

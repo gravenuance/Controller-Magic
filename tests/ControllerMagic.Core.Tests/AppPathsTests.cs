@@ -57,6 +57,37 @@ public class AppPathsTests
     }
 
     [Fact]
+    public void XdgFolder_AbsoluteValue_UsesIt() =>
+        Assert.Equal(Chosen, AppPaths.XdgFolder(Chosen, Fallback));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("relative/folder")]
+    public void XdgFolder_UnsetOrRelativeValue_UsesTheFallback(string? value) =>
+        Assert.Equal(Fallback, AppPaths.XdgFolder(value, Fallback));
+
+    // Elsewhere, an existing user would start again with default settings.
+    [Fact]
+    public void Settings_AreWhereTheyHaveAlwaysBeen()
+    {
+        string folder = OperatingSystem.IsWindows()
+            ? Environment.GetEnvironmentVariable("LOCALAPPDATA")!
+            : Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? Environment.GetEnvironmentVariable("HOME") + "/.config";
+
+        Assert.Equal(Path.Combine(folder, "ControllerMagic"), AppPaths.Settings());
+    }
+
+    // A new Linux account has none of these folders yet.
+    [Fact]
+    public void Folders_AreAbsoluteEvenBeforeTheyExist()
+    {
+        Assert.True(Path.IsPathFullyQualified(AppPaths.Cache().Path));
+        Assert.True(Path.IsPathFullyQualified(AppPaths.Settings()));
+        Assert.True(Path.IsPathFullyQualified(AppPaths.LinuxConfig()));
+    }
+
+    [Fact]
     public void Cache_VariableWithSurroundingSpaces_IsTrimmed()
     {
         var result = Resolve($"  {Chosen}  ");

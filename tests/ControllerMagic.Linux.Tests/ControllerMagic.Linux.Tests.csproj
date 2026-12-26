@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What needs a real /dev/uinput is checked by tests/linux-desktop instead, so these run anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>ControllerMagic.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ControllerMagic.Core.Tests\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ControllerMagic.Linux\ControllerMagic.Linux.csproj" />
+  </ItemGroup>
+
+</Project>

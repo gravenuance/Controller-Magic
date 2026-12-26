@@ -21,14 +21,9 @@ internal interface IDesktopInput
     // False when the system dropped any of it, which the implementation logs.
     bool Send(ReadOnlySpan<InputEvent> inputs);
 
-    Point CursorPosition { get; }
-
-    Rectangle VirtualScreen { get; }
-
-    void SetCursorPosition(Point position);
-
-    // Resets the display and sleep idle timers, as real input would.
-    void KeepDisplayAwake();
+    // Moves the cursor by this many pixels, stops it at the desktop's edge, and counts as use, so the
+    // display stays on. Relative because Wayland lets no app read or place the cursor.
+    void MoveCursor(int dx, int dy);
 }
 
 internal sealed class InputEmulator(IDesktopInput desktop)
@@ -39,22 +34,7 @@ internal sealed class InputEmulator(IDesktopInput desktop)
 
     public void MouseWheelHorizontal(int delta) => Send(new InputEvent(InputAction.ScrollHorizontal, Delta: delta));
 
-    // The cursor is placed rather than moved: relative moves go through Windows' "Enhance pointer
-    // precision" acceleration on top of the stick's own curve, and absolute input lands 1 px short
-    // most of the time, where the next move would start. Placing it isn't input, so the display is
-    // kept awake separately.
-    public void MoveMouse(int dx, int dy)
-    {
-        var screen = desktop.VirtualScreen;
-        if (screen.Width <= 0 || screen.Height <= 0)
-            return;
-
-        var cursor = desktop.CursorPosition;
-        desktop.SetCursorPosition(new Point(
-            Math.Clamp(cursor.X + dx, screen.Left, screen.Right - 1),
-            Math.Clamp(cursor.Y + dy, screen.Top, screen.Bottom - 1)));
-        desktop.KeepDisplayAwake();
-    }
+    public void MoveMouse(int dx, int dy) => desktop.MoveCursor(dx, dy);
 
     // Committed only once the system accepts it: Windows drops input aimed at an elevated window, and
     // the caller re-asserts the wanted state every tick, so a dropped press or release is retried.

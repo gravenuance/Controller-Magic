@@ -5,7 +5,7 @@ internal static class TestPoller
     // A poller whose system is all fakes; a test passes in the ones it looks at.
     public static ControllerPoller Create(
         GamepadPassthroughController? passthrough = null, FakeDesktopInput? input = null,
-        FakeForegroundWindow? foreground = null, Func<IPollPacer>? createPacer = null) =>
+        FakeForegroundWindow? foreground = null, Func<IPollPacer>? createPacer = null, bool showsKeyboardWheel = true) =>
         new(new PollerPlatform
         {
             Input = input ?? new FakeDesktopInput(),
@@ -16,5 +16,6 @@ internal static class TestPoller
             PowerOff = new FakePowerOff(),
             Passthrough = passthrough ?? new PassthroughHarness { SettingOn = false }.Controller,
             CreatePacer = createPacer ?? (() => throw new InvalidOperationException("Only a test that starts the loop needs a pacer.")),
+            ShowsKeyboardWheel = showsKeyboardWheel,
         });
 }

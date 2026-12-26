@@ -35,8 +35,8 @@ jobs:
       - name: Test (Release)
         run: dotnet test "Controller Magic.slnx" -c Release --no-build
 
-  core-on-linux:
-    # The shared core has to work without Windows; the app itself doesn't build here.
+  linux:
+    # The shared core and the Linux app; the Windows app doesn't build here.
     runs-on: ubuntu-latest
 
     steps:
@@ -48,6 +48,23 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
-      # One command: it also restores (locked, as CI=true) and builds with warnings as errors.
-      - name: Test (Release)
+      # These also restore (locked, as CI=true) and build with warnings as errors.
+      - name: Test the core (Release)
         run: dotnet test --project tests/ControllerMagic.Core.Tests -c Release
+
+      - name: Test the Linux app (Release)
+        run: dotnet test --project tests/ControllerMagic.Linux.Tests -c Release
+
+      # Unlocked: naming a runtime adds that runtime's own section to the lock file.
+      - name: Publish the Linux app
+        run: dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/app"
+
+      # The script clears its user's folders, so it gets a user of its own.
+      - name: Drive a virtual mouse with a virtual pad
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends acl python3-evdev
+          sudo modprobe uinput
+          sudo useradd --create-home tester
+          sudo cp -r "$RUNNER_TEMP/app" /opt/controller-magic
+          sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py /opt/controller-magic/controller-magic tester

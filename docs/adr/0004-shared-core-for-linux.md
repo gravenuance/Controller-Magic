@@ -15,10 +15,10 @@ input do. Until now both kinds sat in one WinForms project, which can't run on L
 ## Decision
 `ControllerMagic.Core` (`net11.0`) holds everything that runs on both systems, and calls the system
 only through interfaces such as `ISystemVolume` and `IControllerPowerOff`; `PollerPlatform` lists
-the ones the poll loop needs. The Windows app implements them with Win32; a Linux app will
-implement them its own way.
+the ones the poll loop needs. The Windows app implements them with Win32, and
+`ControllerMagic.Linux` with what the Linux kernel and desktop offer.
 
 ## Consequences
 - The core has no reference to WinForms, so using it there doesn't compile. A Win32 call does, and
-  fails the `core-on-linux` CI job only when a test reaches it.
+  fails the `linux` CI job only when a test reaches it.
 - The packages the app ships are all referenced, and locked, in the core.
