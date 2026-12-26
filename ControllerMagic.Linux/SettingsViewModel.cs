@@ -49,10 +49,13 @@ internal sealed partial class SettingsViewModel : ObservableObject
         if (oldValue is not null)
             oldValue.IsShown = false;
         newValue.IsShown = true;
-        if (_settings.LastSettingsPage == newValue.Page)
-            return;
+        if (_settings.LastSettingsPage != newValue.Page)
+            Change(s => s.LastSettingsPage = newValue.Page);
+    }
 
-        _settings.LastSettingsPage = newValue.Page;
+    private void Change(Action<AppSettings> set)
+    {
+        set(_settings);
         _settings.RequestSave();
     }
 
@@ -64,28 +67,16 @@ internal sealed partial class SettingsViewModel : ObservableObject
             new ToggleRow(
                 "Open taskbar apps on the cursor's screen",
                 () => _settings.TaskbarAppsFollowCursor,
-                on =>
-                {
-                    _settings.TaskbarAppsFollowCursor = on;
-                    _settings.RequestSave();
-                }),
+                on => Change(s => s.TaskbarAppsFollowCursor = on)),
         ],
         // Named after what HidHide does, as that is a Windows driver.
         SettingsPage.GuideButton => [new ToggleRow("Hide from other apps", "Not available on Linux yet.")],
         SettingsPage.FullScreenApps =>
         [
-            new ListRow("Keep receiving input from", () => _settings.WatchedProcessNames, items =>
-            {
-                _settings.WatchedProcessNames = items;
-                _settings.RequestSave();
-            }),
-            new ListRow("'S' = Skip Intro on", () => _settings.StreamingServiceNames, items =>
-            {
-                _settings.StreamingServiceNames = items;
-                _settings.RequestSave();
-            }),
+            new ListRow("Keep receiving input from", () => _settings.WatchedProcessNames, items => Change(s => s.WatchedProcessNames = items)),
+            new ListRow("'S' = Skip Intro on", () => _settings.StreamingServiceNames, items => Change(s => s.StreamingServiceNames = items)),
         ],
-        _ => [.. SliderDefinition.All.Where(slider => slider.Page == page).Select(slider => new SliderRow(slider, _settings))],
+        _ => [.. SliderDefinition.On(page).Select(slider => new SliderRow(slider, _settings))],
     };
 }
 

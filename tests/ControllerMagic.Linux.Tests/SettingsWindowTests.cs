@@ -100,8 +100,7 @@ public sealed class SettingsWindowTests : IDisposable
         foreach (var page in Enum.GetValues<SettingsPage>())
         {
             Show(window, model, page);
-            var area = window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "PageArea");
-            Assert.True(area.Extent.Height <= area.Viewport.Height, $"{page} scrolls");
+            Assert.True(window.PageArea.Extent.Height <= window.PageArea.Viewport.Height, $"{page} scrolls");
         }
 
         Assert.Equal(360, height);

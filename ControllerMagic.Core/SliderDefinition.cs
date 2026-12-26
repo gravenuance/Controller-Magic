@@ -12,8 +12,11 @@ internal sealed record SliderDefinition(
     // How full the dial is, 0..1, at a slider value.
     public Func<int, double>? Gauge { get; init; }
 
-    // In the order they are shown, for the Windows and the Linux window alike.
-    public static IReadOnlyList<SliderDefinition> All { get; } =
+    // For the Windows and the Linux window alike.
+    public static IEnumerable<SliderDefinition> On(SettingsPage page) => All.Where(slider => slider.Page == page);
+
+    // In the order they are shown.
+    private static readonly SliderDefinition[] All =
     [
         new(SettingsPage.Mouse, "Deadzone", AppSettings.StickDeadZoneRange,
             s => s.StickDeadZone, (s, v) => s.StickDeadZone = v,

@@ -16,7 +16,9 @@ internal sealed class TrayMenu : IDisposable
 
     private readonly Bitmap _pauseIcon = MenuIcon("Pause");
     private readonly Bitmap _resumeIcon = MenuIcon("Resume");
-    private readonly Bitmap[] _otherIcons = [MenuIcon("General"), MenuIcon("Restart"), MenuIcon("Close")];
+    private readonly Bitmap _settingsIcon = MenuIcon("General");
+    private readonly Bitmap _restartIcon = MenuIcon("Restart");
+    private readonly Bitmap _exitIcon = MenuIcon("Close");
     private readonly TrayIcon _icon;
 
     public TrayMenu(Action openSettings, Action<Request> ask)
@@ -24,11 +26,11 @@ internal sealed class TrayMenu : IDisposable
         PauseItem = Item("Pause", _pauseIcon, () => ask(Request.TogglePause));
         Menu =
         [
-            Item("Settings...", _otherIcons[0], openSettings),
+            Item("Settings...", _settingsIcon, openSettings),
             PauseItem,
             new NativeMenuItemSeparator(),
-            Item("Restart", _otherIcons[1], () => ask(Request.Restart)),
-            Item("Exit", _otherIcons[2], () => ask(Request.Stop)),
+            Item("Restart", _restartIcon, () => ask(Request.Restart)),
+            Item("Exit", _exitIcon, () => ask(Request.Stop)),
         ];
 
         using var icon = AssetLoader.Open(new Uri("avares://controller-magic/Assets/controller.ico"));
@@ -55,8 +57,9 @@ internal sealed class TrayMenu : IDisposable
         _icon.Dispose();
         _pauseIcon.Dispose();
         _resumeIcon.Dispose();
-        foreach (var icon in _otherIcons)
-            icon.Dispose();
+        _settingsIcon.Dispose();
+        _restartIcon.Dispose();
+        _exitIcon.Dispose();
     }
 
     private static NativeMenuItem Item(string text, Bitmap icon, Action onClick)

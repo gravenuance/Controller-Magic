@@ -39,17 +39,12 @@ internal sealed class Icon : Control
     public static Bitmap ToBitmap(string name, IBrush brush, int pixels)
     {
         var bitmap = new RenderTargetBitmap(new PixelSize(pixels, pixels));
-        DrawOn(bitmap, Find(name), brush);
+        using (var context = bitmap.CreateDrawingContext())
+            Draw(context, Find(name), brush, pixels);
         return bitmap;
     }
 
     public override void Render(DrawingContext context) => Draw(context, Data, Foreground, Bounds.Width);
-
-    private static void DrawOn(RenderTargetBitmap bitmap, Geometry? icon, IBrush brush)
-    {
-        using var context = bitmap.CreateDrawingContext();
-        Draw(context, icon, brush, bitmap.Size.Width);
-    }
 
     private static void Draw(DrawingContext context, Geometry? icon, IBrush? brush, double size)
     {

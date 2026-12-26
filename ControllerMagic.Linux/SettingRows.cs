@@ -87,20 +87,15 @@ internal sealed class ToggleRow : RowViewModel
         _read = read;
         _apply = apply;
         _isOn = read();
-        IsAvailable = true;
     }
 
     // One that can't be used, and says why.
     public ToggleRow(string name, string unavailable)
-        : this(name, () => false, _ => { })
-    {
-        IsAvailable = false;
-        Status = unavailable;
-    }
-
-    public bool IsAvailable { get; }
+        : this(name, () => false, _ => { }) => Status = unavailable;
 
     public string? Status { get; }
+
+    public bool IsAvailable => Status is null;
 
     public bool IsOn
     {

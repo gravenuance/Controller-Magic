@@ -437,7 +437,7 @@ namespace ControllerMagic
         private void AddSliderPage(SettingsPage page)
         {
             BeginCard(page);
-            foreach (var definition in SliderDefinition.All.Where(slider => slider.Page == page))
+            foreach (var definition in SliderDefinition.On(page))
                 AddSlider(definition);
             EndCard();
         }

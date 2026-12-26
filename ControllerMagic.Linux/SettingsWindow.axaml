@@ -120,7 +120,7 @@
       <Panel>
         <cm:Icon Data="{StaticResource IconApp}" Width="17" Height="17" Margin="18,3,0,0" HorizontalAlignment="Left" />
         <TextBlock Classes="name" Text="Controller Magic" Margin="46,3,0,0" />
-        <Button Name="CloseButton" Theme="{StaticResource GlyphButton}" TabIndex="1000" Width="28" Height="28" Margin="0,0,10,0" HorizontalAlignment="Right"
+        <Button Theme="{StaticResource GlyphButton}" TabIndex="1000" Width="28" Height="28" Margin="0,0,10,0" HorizontalAlignment="Right"
                 AutomationProperties.Name="Close" ToolTip.Tip="Close" Click="OnCloseClick">
           <cm:Icon Data="{StaticResource IconClose}" Width="16" Height="16" />
         </Button>
@@ -134,7 +134,7 @@
           <Rectangle Fill="{x:Static cm:Tokens.Muted}" IsVisible="{Binding !IsConnected}" />
           <Rectangle Fill="{x:Static cm:Tokens.Good}" IsVisible="{Binding IsConnected}" />
         </Panel>
-        <TextBlock Name="StatusText" Classes="name" Classes.muted="{Binding !IsConnected}" Text="{Binding Status}" Margin="0,2,0,0">
+        <TextBlock Classes="name" Classes.muted="{Binding !IsConnected}" Text="{Binding Status}" Margin="0,2,0,0">
           <TextBlock.Styles>
             <Style Selector="TextBlock.muted">
               <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
@@ -153,7 +153,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="cm:PageViewModel">
             <Panel>
-              <cm:Icon Name="PageIcon" Data="{Binding Page, Converter={x:Static cm:Icon.OfPage}}" Width="17" Height="17" Margin="19,0,0,2"
+              <cm:Icon Data="{Binding Page, Converter={x:Static cm:Icon.OfPage}}" Width="17" Height="17" Margin="19,0,0,2"
                        HorizontalAlignment="Left" Classes.shown="{Binding IsShown}">
                 <cm:Icon.Styles>
                   <Style Selector="cm|Icon.shown">
@@ -171,7 +171,7 @@
 
     <ScrollViewer Name="PageArea" Background="{x:Static cm:Tokens.Bg}" HorizontalScrollBarVisibility="Disabled"
                   AutomationProperties.Name="Settings page">
-      <ItemsControl Name="PageHost" ItemsSource="{Binding Pages}">
+      <ItemsControl ItemsSource="{Binding Pages}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <Panel />
@@ -216,7 +216,7 @@
                         <TextBlock Classes="name" Text="{Binding Name}" Height="20" Padding="2,1,0,0" />
                         <Border Background="{x:Static cm:Tokens.Surface2}" BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="1"
                                 Padding="6" MinHeight="74" HorizontalAlignment="Left">
-                          <ItemsControl Name="Entries" ItemsSource="{Binding Entries}" AutomationProperties.Name="{Binding Name}">
+                          <ItemsControl ItemsSource="{Binding Entries}" AutomationProperties.Name="{Binding Name}">
                             <ItemsControl.ItemsPanel>
                               <ItemsPanelTemplate>
                                 <WrapPanel />
