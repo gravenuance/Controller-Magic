@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -8,6 +11,19 @@ namespace ControllerMagic;
 
 internal static class Program
 {
+    // What a signal asks the running copy to do. Until there is a tray menu, two of them stand in for
+    // it: `killall -USR1 controller-magic` pauses or resumes, and -USR2 restarts.
+    private enum Request
+    {
+        TogglePause,
+        Restart,
+        Stop,
+    }
+
+    // .NET has no names for these; the numbers are Linux's own on x64 and Arm.
+    private const PosixSignal SigUsr1 = (PosixSignal)10;
+    private const PosixSignal SigUsr2 = (PosixSignal)12;
+
     private static int Main()
     {
         try
@@ -30,9 +46,20 @@ internal static class Program
 
         try
         {
-            // A second start quietly exits, as on Windows.
-            using var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path);
-            return instance is null ? 0 : RunOnlyCopy(log);
+            Request? end;
+            using (var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path))
+            {
+                // A second start quietly exits, as on Windows.
+                if (instance is null)
+                    return 0;
+
+                end = RunOnlyCopy(log);
+            }
+
+            // Only once the file is unlocked, or the new copy exits as a second one.
+            if (end == Request.Restart)
+                Relaunch(log);
+            return end is null ? 1 : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -42,35 +69,59 @@ internal static class Program
         }
     }
 
-    private static int RunOnlyCopy(AppLog log)
+    // Returns what ended it, or null when it couldn't start.
+    private static Request? RunOnlyCopy(AppLog log)
     {
+        // First, as a signal nobody listens for ends the app, and SDL would take over the first two.
+        using var requests = new BlockingCollection<Request>();
+        PosixSignalRegistration On(PosixSignal signal, Request request) => PosixSignalRegistration.Create(signal, context =>
+        {
+            context.Cancel = true;
+            requests.Add(request);
+        });
+        using var terminate = On(PosixSignal.SIGTERM, Request.Stop);
+        using var interrupt = On(PosixSignal.SIGINT, Request.Stop);
+        using var pause = On(SigUsr1, Request.TogglePause);
+        using var restart = On(SigUsr2, Request.Restart);
+
         string? version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         log.Info($"Controller Magic {version} for Linux starting from {Environment.ProcessPath}");
         log.Info($"Not on Linux yet: {NotOnLinuxYet.Features}");
 
         using var device = TryCreateDevice(log);
         if (device is null)
-            return 1;
+            return null;
 
         if (Environment.ProcessPath is { } executable)
             new Autostart(AppPaths.LinuxConfig(), executable, log).Initialize(AppSettings.Instance);
 
-        // Before the poller starts SDL, which would otherwise take these signals for itself.
-        using var stop = new ManualResetEventSlim();
-        void OnSignal(PosixSignalContext context)
-        {
-            context.Cancel = true;
-            stop.Set();
-        }
-        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
-        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
-
         using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer());
         poller.Start();
-        stop.Wait();
+        Request request;
+        while ((request = requests.Take()) == Request.TogglePause)
+        {
+            // Not saved: a restart always comes back running.
+            poller.Paused = !poller.Paused;
+            log.Info(poller.Paused ? "Paused" : "Resumed");
+        }
+
         poller.Stop();
-        log.Info("Controller Magic stopped");
-        return 0;
+        log.Info(request == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
+        return request;
+    }
+
+    private static void Relaunch(AppLog log)
+    {
+        // Before the new copy writes to the same file.
+        log.Flush();
+        try
+        {
+            Process.Start(Environment.ProcessPath!)?.Dispose();
+        }
+        catch (Win32Exception ex)
+        {
+            log.Error("Couldn't start again", ex);
+        }
     }
 
     private static UinputDevice? TryCreateDevice(AppLog log)

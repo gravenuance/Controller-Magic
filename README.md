@@ -120,5 +120,5 @@ being written, do:
 
 ```
 dotnet test --project tests/ControllerMagic.Core.Tests
-dotnet test --project tests/ControllerMagic.Linux.Tests
+dotnet test --project tests/ControllerMagic.Linux.Tests  # needs the packages dbus and python3-dbusmock
 ```

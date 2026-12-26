@@ -92,6 +92,15 @@ Still to be seen on a real desktop: how the desktop's own pointer acceleration f
 - **Sockets with nothing plugged in are left out.** A graphics card can list an output for each of its sockets; `pactl` marks the port "not available".
 - **Only outputs that the sound card's current profile offers are listed.** On some computers HDMI and the speakers belong to one card with a profile for each; switching between those needs the desktop's own settings.
 
+### Switching an idle pad off on Linux
+
+`BluezPowerOff` runs `busctl`, which comes with systemd, asks BlueZ for its devices and calls `Disconnect` on the connected one with the pad's address. BlueZ allows this to every user. `BluezBusTests` checks it with the real `busctl` and a mock BlueZ.
+
+- **A pad on USB is left alone.** BlueZ may know its address from an earlier pairing, but doesn't list it as connected.
+- **Only pads whose address SDL reports can be switched off,** as on Windows. For a PlayStation pad on Bluetooth, SDL takes it from the kernel, and needs access to the pad's hidraw node for that.
+
+Still to be seen on a real desktop: a real pad switching off.
+
 ### Hiding a pad on Linux
 
 Hiding works on Ubuntu 26.04 without a driver of our own. In a proof of concept on 2026-12-26, the steps below hid a real DualSense on USB from a normal user's programs, while a reader of ours kept the pad. It ran in WSL, so Steam itself hasn't been tried yet, and a test rule stood in for the access a desktop login gives the user. Virtual Xbox pads were hidden with the same kind of rule plus `udevadm trigger`, which leaves connections that are already open working.

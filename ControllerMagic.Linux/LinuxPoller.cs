@@ -10,7 +10,7 @@ internal static class LinuxPoller
         Windows = new NoDesktopWindows(),
         SoundOutputs = new LinuxSoundOutputs(sound),
         Volume = new LinuxVolume(sound),
-        PowerOff = new NoPowerOff(),
+        PowerOff = new BluezPowerOff(),
         Passthrough = new GamepadPassthroughController(
             new NoHidHide(), TimeProvider.System, settingOn: () => false,
             action => Task.Run(action), _ => new DriverStatus(HidHideInstalled: false, NetworkAvailable: false),
