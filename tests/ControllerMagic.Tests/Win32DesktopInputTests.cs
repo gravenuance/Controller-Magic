@@ -12,6 +12,45 @@ public class Win32DesktopInputTests
         Assert.Equal(IntPtr.Size == 8 ? 40 : 28, Marshal.SizeOf<INPUT>());
     }
 
+    // A release Windows dropped must not count as sent, or the mouse button would stay held.
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(1u, false)]
+    [InlineData(2u, true)]
+    public void Send_IsTrueOnlyWhenWindowsInsertedEveryEvent(uint inserted, bool expected)
+    {
+        var input = new Win32DesktopInput(_ => inserted);
+
+        Assert.Equal(expected, input.Send([new(InputAction.LeftDown), new(InputAction.LeftUp)]));
+    }
+
+    // Four fit on the stack; five don't.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void Send_PassesTheBatchOnInOrder(int count)
+    {
+        INPUT[] sent = [];
+        var input = new Win32DesktopInput(inputs =>
+        {
+            sent = inputs.ToArray();
+            return (uint)inputs.Length;
+        });
+        InputEvent[] batch =
+        [
+            new(InputAction.KeyDown, VirtualKey.Shift),
+            new(InputAction.KeyDown, VirtualKey.Left),
+            new(InputAction.KeyUp, VirtualKey.Left),
+            new(InputAction.KeyUp, VirtualKey.Shift),
+            new(InputAction.KeyDown, VirtualKey.A),
+        ];
+
+        input.Send(batch.AsSpan(0, count));
+
+        ushort[] expected = [0x10, 0x25, 0x25, 0x10, 0x41];
+        Assert.Equal(expected[..count], sent.Select(i => i.U.ki.wVk));
+    }
+
     [Theory]
     [InlineData(InputAction.KeyDown, 0u)]
     [InlineData(InputAction.KeyUp, 0x0002u)]

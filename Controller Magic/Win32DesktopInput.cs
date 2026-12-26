@@ -76,6 +76,21 @@ internal sealed class Win32DesktopInput : IDesktopInput
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint esFlags);
 
+    // Returns how many events were inserted, as SendInput does.
+    internal delegate uint NativeSend(ReadOnlySpan<INPUT> inputs);
+
+    private readonly NativeSend _send;
+
+    public Win32DesktopInput()
+        : this(static inputs => SendInput((uint)inputs.Length, ref MemoryMarshal.GetReference(inputs), InputSize))
+    {
+    }
+
+    internal Win32DesktopInput(NativeSend send)
+    {
+        _send = send;
+    }
+
     // The most InputEmulator sends at once.
     private const int StackBatch = 4;
 
@@ -91,7 +106,7 @@ internal sealed class Win32DesktopInput : IDesktopInput
         for (int i = 0; i < inputs.Length; i++)
             native[i] = ToNative(inputs[i]);
 
-        uint sent = SendInput((uint)native.Length, ref MemoryMarshal.GetReference(native), InputSize);
+        uint sent = _send(native);
         if (sent == native.Length)
         {
             _sendFailing = false;
