@@ -86,7 +86,7 @@ def start(desktop: bool = True) -> subprocess.Popen[str]:
 
 
 def busctl(*arguments: str) -> object:
-    result = subprocess.run([*AS_USER, "busctl", f"--address={BUS}", "--json=short", *arguments], env=ENVIRONMENT, cwd="/",
+    result = subprocess.run([*AS_USER, "busctl", f"--address={BUS}", "--json=short", "--", *arguments], env=ENVIRONMENT, cwd="/",
                             capture_output=True, text=True)
     return json.loads(result.stdout or "{}").get("data") if result.returncode == 0 else None
 

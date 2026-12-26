@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -37,6 +38,8 @@ internal sealed class TrayMenu : IDisposable
         _icon = new TrayIcon { Icon = new WindowIcon(icon), ToolTipText = Text, Menu = Menu, IsVisible = true };
         // A double click on Ubuntu, as on Windows.
         _icon.Clicked += (_, _) => openSettings();
+        // Only this puts it on the screen.
+        TrayIcon.SetIcons(Application.Current!, [_icon]);
     }
 
     internal NativeMenu Menu { get; }
@@ -54,6 +57,7 @@ internal sealed class TrayMenu : IDisposable
 
     public void Dispose()
     {
+        TrayIcon.SetIcons(Application.Current!, null);
         _icon.Dispose();
         _pauseIcon.Dispose();
         _resumeIcon.Dispose();
