@@ -5,7 +5,15 @@ namespace ControllerMagic.Tests;
 
 public class AppPathsTests
 {
-    private const string LocalAppData = @"C:\Users\someone\AppData\Local";
+    // An absolute path looks different on each system.
+    private static readonly string LocalAppData =
+        OperatingSystem.IsWindows() ? @"C:\Users\someone\AppData\Local" : "/home/someone/.local/share";
+
+    private static readonly string Fallback =
+        OperatingSystem.IsWindows() ? @"C:\Users\someone\AppData\Local\ControllerMagic" : "/home/someone/.local/share/ControllerMagic";
+
+    private static readonly string Chosen =
+        OperatingSystem.IsWindows() ? @"D:\Cache\ControllerMagic" : "/var/cache/ControllerMagic";
 
     private static ResolvedDirectory Resolve(string? value) =>
         AppPaths.Cache(name => name == AppPaths.CacheDirVariable ? value : null, LocalAppData);
@@ -13,9 +21,9 @@ public class AppPathsTests
     [Fact]
     public void Cache_VariableSet_UsesIt()
     {
-        var result = Resolve(@"D:\Cache\ControllerMagic");
+        var result = Resolve(Chosen);
 
-        Assert.Equal(@"D:\Cache\ControllerMagic", result.Path);
+        Assert.Equal(Chosen, result.Path);
         Assert.Null(result.Warning);
     }
 
@@ -24,7 +32,7 @@ public class AppPathsTests
     {
         var result = Resolve(null);
 
-        Assert.Equal(@"C:\Users\someone\AppData\Local\ControllerMagic", result.Path);
+        Assert.Equal(Fallback, result.Path);
         Assert.Null(result.Warning);
     }
 
@@ -35,7 +43,7 @@ public class AppPathsTests
     {
         var result = Resolve(value);
 
-        Assert.Equal(@"C:\Users\someone\AppData\Local\ControllerMagic", result.Path);
+        Assert.Equal(Fallback, result.Path);
         Assert.Null(result.Warning);
     }
 
@@ -44,15 +52,15 @@ public class AppPathsTests
     {
         var result = Resolve(@"cache\here");
 
-        Assert.Equal(@"C:\Users\someone\AppData\Local\ControllerMagic", result.Path);
+        Assert.Equal(Fallback, result.Path);
         Assert.Contains(AppPaths.CacheDirVariable, result.Warning, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Cache_VariableWithSurroundingSpaces_IsTrimmed()
     {
-        var result = Resolve(@"  D:\Cache\ControllerMagic  ");
+        var result = Resolve($"  {Chosen}  ");
 
-        Assert.Equal(@"D:\Cache\ControllerMagic", result.Path);
+        Assert.Equal(Chosen, result.Path);
     }
 }

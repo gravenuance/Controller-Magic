@@ -91,6 +91,9 @@ dotnet publish "Controller Magic/Controller Magic.csproj" -p:PublishProfile=win-
 The result lands in `Controller Magic/bin/Release/net11.0-windows/publish/win-x64/` and needs no
 .NET runtime installed on the machine it runs on.
 
+`ControllerMagic.Core` holds the code that doesn't depend on Windows, such as reading the controller
+and the settings. A Linux version is being built on it; there is none to download yet.
+
 ## Verifying a download
 
 Each GitHub Release ships the zip, the standalone exe and `SHA256SUMS.txt`, and both binaries carry
@@ -110,4 +113,10 @@ launch while it's already running quietly exits instead of opening twice.
 
 ```
 dotnet test "Controller Magic.slnx"
+```
+
+On Linux, only the shared part can be built and tested:
+
+```
+dotnet test --project tests/ControllerMagic.Core.Tests
 ```

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "ppy.SDL3-CS": {
+        "type": "Direct",
+        "requested": "[2026.1217.0, )",
+        "resolved": "2026.1217.0",
+        "contentHash": "ogZgfnezomG3iKdpsnxAqZIEWON7PHo1/KQiEjjkA0Ko0Y5/xvtUF5T9oW/TbVrQ8iZotsMJfiWWFHUo7R10XA=="
+      }
+    }
+  }
+}

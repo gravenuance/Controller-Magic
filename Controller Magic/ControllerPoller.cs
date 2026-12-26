@@ -4,12 +4,6 @@ namespace ControllerMagic
 {
     internal readonly record struct WheelSelection(int Sector, int Ring);
 
-    internal enum VolumeStep
-    {
-        Up,
-        Down,
-    }
-
     internal sealed class ControllerPoller : IDisposable
     {
         internal struct KeyEntry
@@ -873,8 +867,8 @@ namespace ControllerMagic
         {
             var lx = pad.LeftThumbX;
             var ly = pad.LeftThumbY;
-            var mag = StickMagnitude(lx, ly);
-            if (IsInsideDeadZone(mag, StickDeadZone))
+            var mag = StickMath.Magnitude(lx, ly);
+            if (StickMath.IsInsideDeadZone(mag, StickDeadZone))
             {
                 _dxRemainder = 0;
                 _dyRemainder = 0;
@@ -913,12 +907,6 @@ namespace ControllerMagic
 
             HandleScroll(pad.RightThumbY, pad.RightThumbX);
         }
-
-        // A centred stick is at rest even with the deadzone at 0; otherwise it scrolls or picks a sector.
-        internal static bool IsInsideDeadZone(double magnitude, int deadZone) => magnitude == 0 || magnitude < deadZone;
-
-        // In double: a fully deflected corner (-32768, -32768) overflows int to a negative sum.
-        internal static double StickMagnitude(short x, short y) => Math.Sqrt(((double)x * x) + ((double)y * y));
 
         private readonly TouchpadMouse _touchpadMouse = new(TimeProvider.System);
         private bool _touchpadHoldsLeft;
@@ -987,7 +975,7 @@ namespace ControllerMagic
         internal static int TryScroll(int axisValue, int deadZone, long now, ref long lastTick)
         {
             int abs = axisValue == short.MinValue ? short.MaxValue : Math.Abs(axisValue);
-            if (IsInsideDeadZone(abs, deadZone))
+            if (StickMath.IsInsideDeadZone(abs, deadZone))
                 return 0;
 
             double norm = (abs - deadZone) / (32767.0 - deadZone);
@@ -1356,7 +1344,7 @@ namespace ControllerMagic
         // pure-core-plus-stateful-wrapper split as ComputeHoldRamp below.
         internal static int ComputeSector(short lx, short ly, int deadZone, int current)
         {
-            if (IsInsideDeadZone(StickMagnitude(lx, ly), deadZone))
+            if (StickMath.IsInsideDeadZone(StickMath.Magnitude(lx, ly), deadZone))
                 return -1;
 
             double angleRad = Math.Atan2(ly, lx);

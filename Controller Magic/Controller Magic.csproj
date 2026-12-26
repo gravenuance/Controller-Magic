@@ -4,20 +4,12 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
     <RootNamespace>ControllerMagic</RootNamespace>
-    <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
-    <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>controller.ico</ApplicationIcon>
     <StartupObject>ControllerMagic.Program</StartupObject>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <!-- The publish profile's RID, declared here so the lock file covers the published build too. -->
+    <!-- The publish profile's RID. The packages are locked in ControllerMagic.Core, which has them all. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <!-- Only the shipped app is locked: the test project's lock would also list this project's
-         packages, and Dependabot updates for app-only packages leave it stale. -->
-    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- GitHub Actions sets CI=true; locking there also covers dotnet test's implicit restore. -->
-    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
 
     <!-- Analyzer level and rule-suppression rationale live in the repo-root Directory.Build.props
          and .editorconfig, so every project here inherits the same settings. -->
@@ -30,10 +22,8 @@
     <AssemblyVersion>1.16.1.0</AssemblyVersion>
     <!-- A fixed year, not the build clock, so a build from a tag reproduces byte for byte. -->
     <Copyright>Copyright © 2025-2026</Copyright>
-    <NeutralLanguage>en</NeutralLanguage>
     <!-- Dependencies' translated satellite assemblies are dead weight in a self-contained publish. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -51,7 +41,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
+    <ProjectReference Include="..\ControllerMagic.Core\ControllerMagic.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
