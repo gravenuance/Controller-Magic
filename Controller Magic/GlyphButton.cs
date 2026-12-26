@@ -9,8 +9,8 @@ namespace ControllerMagic
     {
         private bool _hovered;
 
-        public Color HoverColor { get; set; } = Theme.Ink;
-        public Color FocusColor { get; set; } = Theme.Accent;
+        public Color HoverColor { get; set; } = Palette.Ink;
+        public Color FocusColor { get; set; } = Palette.Accent;
 
         public GlyphButton()
         {

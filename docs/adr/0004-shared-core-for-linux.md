@@ -21,4 +21,5 @@ the ones the poll loop needs. The Windows app implements them with Win32, and
 ## Consequences
 - The core has no reference to WinForms, so using it there doesn't compile. A Win32 call does, and
   fails the `linux` CI job only when a test reaches it.
-- The packages the app ships are all referenced, and locked, in the core.
+- The packages the Windows app ships are all referenced, and locked, in the core. The Linux app adds
+  those of its windows, at exact versions but without a lock ([0005](0005-avalonia-for-the-linux-windows.md)).

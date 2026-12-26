@@ -116,7 +116,7 @@ namespace ControllerMagic
 
         // Renders a single icon-font glyph onto a small transparent bitmap, sized and centered to
         // match the space WinForms reserves to the left of a ToolStripMenuItem's text (a plain
-        // 16x16 covers it with a touch of breathing room). Theme.Ink keeps it legible against the
+        // 16x16 covers it with a touch of breathing room). Palette.Ink keeps it legible against the
         // dark-mode menu background from Application.SetColorMode in Program.cs.
         private static Bitmap CreateMenuIcon(char glyph)
         {
@@ -124,7 +124,7 @@ namespace ControllerMagic
             var bitmap = new Bitmap(size, size);
 
             using var g = Graphics.FromImage(bitmap);
-            using var brush = new SolidBrush(Theme.Ink);
+            using var brush = new SolidBrush(Palette.Ink);
             using var format = new StringFormat
             {
                 Alignment = StringAlignment.Center,

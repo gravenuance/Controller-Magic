@@ -1,0 +1,262 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cm="using:ControllerMagic"
+        x:Class="ControllerMagic.SettingsWindow"
+        x:ClassModifier="internal"
+        x:DataType="cm:SettingsViewModel"
+        Title="Controller Magic Settings"
+        Icon="avares://controller-magic/Assets/controller.ico"
+        Width="660"
+        CanResize="False"
+        WindowDecorations="None"
+        WindowStartupLocation="CenterScreen"
+        Background="{x:Static cm:Tokens.Bg}"
+        Foreground="{x:Static cm:Tokens.Ink}"
+        FontFamily="{x:Static cm:Tokens.UiFont}"
+        FontSize="{x:Static cm:Tokens.UiFontSize}">
+
+  <!-- Sizes and positions are the Windows version's; see SettingsForm. -->
+
+  <Window.Resources>
+    <ControlTheme x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Margin" Value="8,0,9,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Title, DataType=cm:PageViewModel}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Background="{TemplateBinding Background}" CornerRadius="6">
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </Border>
+            <Border Name="Bar" Width="3" Height="16" Margin="3,0,0,0" HorizontalAlignment="Left" CornerRadius="1.5"
+                    Background="{x:Static cm:Tokens.Accent}" IsVisible="{TemplateBinding IsSelected}" />
+            <Border Name="Ring" Margin="1" CornerRadius="6" BorderThickness="1" BorderBrush="{x:Static cm:Tokens.Accent}" IsVisible="False" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{x:Static cm:Tokens.Surface2}" />
+        <Setter Property="Foreground" Value="{x:Static cm:Tokens.Ink}" />
+      </Style>
+      <Style Selector="^:selected">
+        <Setter Property="Background" Value="{x:Static cm:Tokens.NavSelected}" />
+        <Setter Property="Foreground" Value="{x:Static cm:Tokens.Ink}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#Ring">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="GlyphButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="{TemplateBinding Background}">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Rectangle Name="Ring" Margin="1" RadiusX="6" RadiusY="6" StrokeThickness="1.5" StrokeDashArray="1,1"
+                       Stroke="{x:Static cm:Tokens.Accent}" Opacity="0.63" IsVisible="False" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover, ^:focus">
+        <Setter Property="Foreground" Value="{x:Static cm:Tokens.Ink}" />
+      </Style>
+      <Style Selector="^:focus /template/ Rectangle#Ring">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="ChipRemove" TargetType="Button">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="8">
+            <Path Data="M 5,5 L 11,11 M 5,11 L 11,5" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover, ^:focus">
+        <Setter Property="Foreground" Value="{x:Static cm:Tokens.Ink}" />
+        <Setter Property="Background" Value="{x:Static cm:Tokens.Line}" />
+      </Style>
+    </ControlTheme>
+  </Window.Resources>
+
+  <Window.Styles>
+    <Style Selector="TextBlock.name">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="{x:Static cm:Tokens.CaptionFontSize}" />
+      <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
+    </Style>
+    <!-- A gap above every switch but a page's first. -->
+    <Style Selector="ItemsControl.rows > ContentPresenter:nth-child(n+2) > Grid.toggle">
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+    <Style Selector="Border.chip:focus-within">
+      <Setter Property="BorderBrush" Value="{x:Static cm:Tokens.Accent}" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <Border Name="TitleBar" DockPanel.Dock="Top" Height="40" Background="{x:Static cm:Tokens.TitlebarBg}"
+            BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="0,0,0,1">
+      <Panel>
+        <cm:Icon Data="{StaticResource IconApp}" Width="17" Height="17" Margin="18,3,0,0" HorizontalAlignment="Left" />
+        <TextBlock Classes="name" Text="Controller Magic" Margin="46,3,0,0" />
+        <Button Theme="{StaticResource GlyphButton}" TabIndex="1000" Width="28" Height="28" Margin="0,0,10,0" HorizontalAlignment="Right"
+                AutomationProperties.Name="Close" ToolTip.Tip="Close" Click="OnCloseClick">
+          <cm:Icon Data="{StaticResource IconClose}" Width="16" Height="16" />
+        </Button>
+      </Panel>
+    </Border>
+
+    <Border Name="StatusRow" DockPanel.Dock="Top" Height="34" Background="{x:Static cm:Tokens.Surface}"
+            BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="0,0,0,1">
+      <StackPanel Orientation="Horizontal">
+        <Panel Width="8" Height="8" Margin="16,1,9,0">
+          <Rectangle Fill="{x:Static cm:Tokens.Muted}" IsVisible="{Binding !IsConnected}" />
+          <Rectangle Fill="{x:Static cm:Tokens.Good}" IsVisible="{Binding IsConnected}" />
+        </Panel>
+        <TextBlock Classes="name" Classes.muted="{Binding !IsConnected}" Text="{Binding Status}" Margin="0,2,0,0">
+          <TextBlock.Styles>
+            <Style Selector="TextBlock.muted">
+              <Setter Property="Foreground" Value="{x:Static cm:Tokens.Muted}" />
+            </Style>
+          </TextBlock.Styles>
+        </TextBlock>
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Left" Width="168" Background="{x:Static cm:Tokens.Surface}"
+            BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="0,0,1,0">
+      <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,8,-1,8" ItemsSource="{Binding Pages}"
+               SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+               ItemContainerTheme="{StaticResource NavItem}" AutomationProperties.Name="Settings pages"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="cm:PageViewModel">
+            <Panel>
+              <cm:Icon Data="{Binding Page, Converter={x:Static cm:Icon.OfPage}}" Width="17" Height="17" Margin="19,0,0,2"
+                       HorizontalAlignment="Left" Classes.shown="{Binding IsShown}">
+                <cm:Icon.Styles>
+                  <Style Selector="cm|Icon.shown">
+                    <Setter Property="Foreground" Value="{x:Static cm:Tokens.Accent}" />
+                  </Style>
+                </cm:Icon.Styles>
+              </cm:Icon>
+              <TextBlock Text="{Binding Title}" Margin="51,1,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding Title}" />
+            </Panel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <ScrollViewer Name="PageArea" Background="{x:Static cm:Tokens.Bg}" HorizontalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="Settings page">
+      <ItemsControl ItemsSource="{Binding Pages}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <Panel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="cm:PageViewModel">
+            <Border Margin="16" Padding="13,13,13,9" CornerRadius="8" VerticalAlignment="Top"
+                    Background="{x:Static cm:Tokens.Surface}" BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="1"
+                    IsVisible="{Binding IsShown}" AutomationProperties.Name="{Binding Title}">
+              <StackPanel>
+                <TextBlock Classes="caption" Text="{Binding Caption}" Height="22" Padding="2,1,0,0" />
+                <ItemsControl Classes="rows" ItemsSource="{Binding Rows}">
+                  <ItemsControl.DataTemplates>
+
+                    <DataTemplate x:DataType="cm:SliderRow">
+                      <!-- The columns are the same on every page. -->
+                      <Grid Height="34" Margin="0,0,0,4" ColumnDefinitions="124,*,108,74">
+                        <TextBlock Classes="name" Text="{Binding Name}" Margin="2,0,0,4" />
+                        <cm:ValueSlider Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value}"
+                                        AutomationProperties.Name="{Binding Name}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Readout}" Margin="0,0,2,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Foreground="{x:Static cm:Tokens.Accent}" FontFamily="{x:Static cm:Tokens.MonoFont}"
+                                   FontSize="{x:Static cm:Tokens.MonoFontSize}" />
+                        <cm:SettingPreview Grid.Column="3" Width="64" HorizontalAlignment="Right" Curve="{Binding Curve}" Gauge="{Binding Gauge}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                      </Grid>
+                    </DataTemplate>
+
+                    <DataTemplate x:DataType="cm:ToggleRow">
+                      <Grid Classes="toggle" Height="22" ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Classes="name" Text="{Binding Name}" Margin="2,0,0,0" />
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Status}" ToolTip.Tip="{Binding Status}" Margin="10,0"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <cm:SwitchButton Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding IsAvailable}"
+                                         AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Status}" />
+                      </Grid>
+                    </DataTemplate>
+
+                    <DataTemplate x:DataType="cm:ListRow">
+                      <StackPanel Margin="0,0,0,10">
+                        <TextBlock Classes="name" Text="{Binding Name}" Height="20" Padding="2,1,0,0" />
+                        <Border Background="{x:Static cm:Tokens.Surface2}" BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="1"
+                                Padding="6" MinHeight="74" HorizontalAlignment="Left">
+                          <ItemsControl ItemsSource="{Binding Entries}" AutomationProperties.Name="{Binding Name}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.DataTemplates>
+                              <DataTemplate x:DataType="cm:ListEntry">
+                                <Border Classes="chip" Height="22" Margin="3" Padding="10,0,2,0" CornerRadius="11"
+                                        Background="{x:Static cm:Tokens.Bg}" BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="1">
+                                  <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" FontFamily="{x:Static cm:Tokens.MonoFont}"
+                                               FontSize="{x:Static cm:Tokens.ChipFontSize}" />
+                                    <Button Theme="{StaticResource ChipRemove}" Click="OnRemoveClick"
+                                            AutomationProperties.Name="{Binding RemoveLabel}" />
+                                  </StackPanel>
+                                </Border>
+                              </DataTemplate>
+                              <DataTemplate x:DataType="cm:AddEntry">
+                                <TextBox Text="{Binding Text}" PlaceholderText="+ add…" Width="110" MinHeight="16" Margin="4,6,3,3" Padding="0"
+                                         BorderThickness="0" Background="Transparent" Foreground="{x:Static cm:Tokens.Ink}"
+                                         PlaceholderForeground="{x:Static cm:Tokens.Muted}" CaretBrush="{x:Static cm:Tokens.Ink}"
+                                         FontSize="{x:Static cm:Tokens.FieldFontSize}" AutomationProperties.Name="Add entry">
+                                  <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding AddCommand}" />
+                                  </TextBox.KeyBindings>
+                                </TextBox>
+                              </DataTemplate>
+                            </ItemsControl.DataTemplates>
+                          </ItemsControl>
+                        </Border>
+                      </StackPanel>
+                    </DataTemplate>
+
+                  </ItemsControl.DataTemplates>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

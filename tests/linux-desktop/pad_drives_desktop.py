@@ -1,11 +1,13 @@
-"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, and
-what happens to the volume and sound output.
+"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
+happens to the volume and sound output, and what its tray menu and Settings window do on a virtual screen.
 
-Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl and killall. It changes
-the test user's home folder and udev's runtime rules, so run it only in a throwaway system:
+Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl, killall, Xvfb,
+xwininfo, dbus-daemon, python3-dbus and python3-gi. It changes the test user's home folder and udev's runtime rules, so
+run it only in a throwaway system:
     python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
 Exits 0 when every check holds.
 """
+import json
 import os
 import pwd
 import re
@@ -34,6 +36,12 @@ SETTINGS = HOME / ".config/ControllerMagic/settings.json"
 AUTOSTART = HOME / ".config/autostart/controller-magic.desktop"
 RUNTIME = Path("/run/controllermagic-test")
 ENVIRONMENT = {"HOME": str(HOME), "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(RUNTIME)}
+# What only a login to a desktop sets, so not every start gets it.
+DISPLAY = ":99"
+BUS = f"unix:path={RUNTIME}/bus"
+DESKTOP = {"DISPLAY": DISPLAY, "DBUS_SESSION_BUS_ADDRESS": BUS}
+WATCHER = "org.kde.StatusNotifierWatcher"
+WINDOW = "Controller Magic Settings"
 AS_USER = ["setpriv", "--reuid", USER, "--regid", USER, "--init-groups"]
 WAIT = 10
 CLICK = [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)]
@@ -71,9 +79,67 @@ def give_access() -> None:
     subprocess.run(["setfacl", "-m", f"u:{USER}:rw", "/dev/uinput"], check=True)
 
 
-def start() -> subprocess.Popen[str]:
+def start(desktop: bool = True) -> subprocess.Popen[str]:
     """The app in a terminal session of its own, with only the environment a login sets."""
-    return subprocess.Popen(["setsid", *AS_USER, str(APP)], env=ENVIRONMENT, cwd="/", stderr=subprocess.PIPE, text=True)
+    environment = {**ENVIRONMENT, **DESKTOP} if desktop else ENVIRONMENT
+    return subprocess.Popen(["setsid", *AS_USER, str(APP)], env=environment, cwd="/", stderr=subprocess.PIPE, text=True)
+
+
+def busctl(*arguments: str) -> object:
+    result = subprocess.run([*AS_USER, "busctl", f"--address={BUS}", "--json=short", "--", *arguments], env=ENVIRONMENT, cwd="/",
+                            capture_output=True, text=True)
+    return json.loads(result.stdout or "{}").get("data") if result.returncode == 0 else None
+
+
+def start_desktop() -> list[subprocess.Popen[bytes]]:
+    """A screen without a window manager, and a session bus with a desktop that shows tray icons."""
+    script = Path(__file__).with_name("tray_watcher.py")
+    quiet = {"stdout": subprocess.DEVNULL, "cwd": "/", "env": {**ENVIRONMENT, **DESKTOP}}
+    servers = [subprocess.Popen([*AS_USER, "Xvfb", DISPLAY, "-screen", "0", "1280x800x24"], stderr=subprocess.DEVNULL, **quiet),
+               subprocess.Popen([*AS_USER, "dbus-daemon", "--session", f"--address={BUS}", "--nofork", "--nopidfile"], **quiet)]
+    if not wait_for(lambda: (RUNTIME / "bus").exists() and Path("/tmp/.X11-unix/X99").exists()):
+        raise RuntimeError("the screen or the session bus didn't start")
+    # Through standard input, as the user can't read every folder this can be in.
+    with script.open("rb") as source:
+        servers.append(subprocess.Popen([*AS_USER, "/usr/bin/python3", "-"], stdin=source, **quiet))
+    if not wait_for(lambda: tray_icons() is not None):
+        raise RuntimeError("the stand-in for the desktop's tray didn't start")
+    return servers
+
+
+def tray_icons() -> list[str] | None:
+    return busctl("get-property", WATCHER, "/StatusNotifierWatcher", WATCHER, "RegisteredStatusNotifierItems")
+
+
+def tray_property(name: str) -> object:
+    icons = tray_icons()
+    return busctl("get-property", icons[0], "/StatusNotifierItem", "org.kde.StatusNotifierItem", name) if icons else None
+
+
+def menu_items() -> dict[str, int]:
+    """The tray menu's labels, in order, and the numbers they are clicked by."""
+    icons, path = tray_icons(), tray_property("Menu")
+    if not icons or not path:
+        return {}
+    layout = busctl("call", icons[0], path, "com.canonical.dbusmenu", "GetLayout", "iias", "0", "-1", "0")
+    if not layout:
+        return {}
+    items = [child["data"] for child in layout[1][2]]
+    return {item[1]["label"]["data"]: item[0] for item in items if item[1].get("label", {}).get("data")}
+
+
+def click(label: str) -> None:
+    busctl("call", tray_icons()[0], tray_property("Menu"), "com.canonical.dbusmenu", "Event", "isvu",
+           str(menu_items()[label]), "clicked", "s", "", "0")
+
+
+def settings_window() -> str | None:
+    """The size and place of the Settings window while it is on the screen."""
+    seen = subprocess.run(["xwininfo", "-display", DISPLAY, "-name", WINDOW], capture_output=True, text=True).stdout
+    if "IsViewable" not in seen:
+        return None
+    values = dict(re.findall(r"(Absolute upper-left X|Absolute upper-left Y|Width|Height): +(-?[0-9]+)", seen))
+    return "{Width}x{Height}+{Absolute upper-left X}+{Absolute upper-left Y}".format(**values)
 
 
 def pactl(*arguments: str) -> str:
@@ -257,11 +323,35 @@ def check_pause(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("and the pad works again", press(pad, device, e.BTN_SOUTH) == CLICK)
 
 
+def open_settings() -> None:
+    click("Settings...")
+    if not wait_for(settings_window):
+        raise RuntimeError("the Settings window didn't open")
+
+
+def check_tray(pad: evdev.UInput, device: evdev.InputDevice) -> None:
+    running = ["Settings...", "Pause", "Restart", "Exit"]
+    check("there is one tray icon", wait_for(lambda: len(tray_icons()) == 1) is True, tray_icons())
+    check("with the menu of the Windows version", becomes(lambda: list(menu_items()), running), list(menu_items()))
+    check("and a picture", bool(tray_property("IconPixmap")))
+    click("Pause")
+    check("Pause pauses it", becomes(lambda: "Resume" in menu_items(), True) and press(pad, device, e.BTN_SOUTH) == [])
+    ask("USR1")
+    check("and a resume from outside shows in the menu", becomes(lambda: list(menu_items()), running), list(menu_items()))
+    read(device, 0.5)
+    click("Settings...")
+    check("Settings opens the window in the middle of the screen", becomes(settings_window, "660x360+310+220"), settings_window())
+    check("while the pad keeps working", press(pad, device, e.BTN_SOUTH) == CLICK)
+
+
 def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
-    ask("USR2")
-    check("the restart signal ends it", app.wait(WAIT) == 0)
+    # With the window still open.
+    click("Restart")
+    check("Restart in the menu ends it", app.wait(WAIT) == 0)
     device = wait_for(find_device)
     check("and starts a new copy", bool(device))
+    check("with a tray icon of its own", bool(wait_for(lambda: "Restart" in menu_items())))
+    check("and no window", settings_window() is None)
     if not device:
         return
     check("which the pad drives", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
@@ -271,6 +361,16 @@ def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
     check("ending it while it restarts", wait_for(lambda: not Path(f"/proc/{copy}").exists(), 5) is True)
     time.sleep(1)
     check("leaves no new copy", subprocess.run(["pidof", APP.name], stdout=subprocess.DEVNULL).returncode == 1)
+
+
+def check_exit() -> None:
+    app = start()
+    if not wait_for(lambda: "Exit" in menu_items()):
+        raise RuntimeError("the app has no tray menu")
+    open_settings()
+    click("Exit")
+    check("Exit in the menu ends it", app.wait(WAIT) == 0)
+    check("and takes the tray icon away", becomes(tray_icons, []))
 
 
 def check_failed_restart() -> None:
@@ -284,6 +384,15 @@ def check_failed_restart() -> None:
     check("a restart without the program exits with an error", app.wait(WAIT) == 1)
     moved.rename(APP)
     check("and logs it", "Couldn't start again" in LOG.read_text(encoding="utf-8"))
+
+
+def check_lost_screen(screen: subprocess.Popen[bytes]) -> None:
+    app = start()
+    if not wait_for(lambda: "Exit" in menu_items()):
+        raise RuntimeError("the app has no tray menu")
+    screen.kill()
+    check("losing the screen ends it", app.wait(WAIT) == 1)
+    check("and logs why", "connection to the screen is lost" in LOG.read_text(encoding="utf-8"))
 
 
 def check_unwritable_cache() -> None:
@@ -332,7 +441,9 @@ def main() -> None:
     check("and doesn't set itself to start at login", not AUTOSTART.exists())
 
     give_access()
-    sound = start_sound()
+    servers = start_sound()
+    screen, *others = start_desktop()
+    servers += others
     app = start()
     device = wait_for(find_device)
     if not device:
@@ -343,6 +454,7 @@ def main() -> None:
     check_input(pad, device)
     check_sound(pad)
     check_pause(pad, device)
+    check_tray(pad, device)
     settle(device)
     check_files(before)
 
@@ -359,20 +471,24 @@ def main() -> None:
     check("and its device is gone", wait_for(lambda: not find_device(), 2) is True)
     check("the log says so", "Controller Magic stopped" in LOG.read_text())
 
-    killed = start()
-    check("it starts again", bool(wait_for(find_device)))
+    killed = start(desktop=False)
+    check("it starts without a desktop too", bool(wait_for(find_device)) and logged("No desktop here"))
     killed.kill()
     killed.wait()
     after_kill = start()
     check("also after being killed", bool(wait_for(lambda: after_kill.poll() is None and find_device(), 5)))
+    check("with its tray icon", bool(wait_for(lambda: "Restart" in menu_items())))
+    open_settings()
     check_restart(after_kill, pad)
+    check_exit()
 
     log = LOG.read_text()
     print(log, flush=True)
     check("nothing else went wrong", log.count("[Error]") == 1 and "[Warning]" not in log)
     check_failed_restart()
+    check_lost_screen(screen)
     check_unwritable_cache()
-    for server in sound:
+    for server in servers:
         server.terminate()
 
 

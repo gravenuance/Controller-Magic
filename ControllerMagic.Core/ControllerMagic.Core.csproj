@@ -6,8 +6,8 @@
     <RootNamespace>ControllerMagic</RootNamespace>
     <!-- SDL hands out native pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- The one project with packages of its own that ship, so the one that is locked: a lock in the
-         projects that use it would list these packages too, and go stale with each Dependabot update. -->
+    <!-- Only this project is locked: a lock in the projects that use it would list these packages too,
+         and go stale with each Dependabot update. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- GitHub Actions sets CI=true; locking there also covers dotnet test's implicit restore. -->
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>

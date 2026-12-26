@@ -2,54 +2,48 @@ namespace ControllerMagic
 {
     internal sealed partial class SettingsForm : Form
     {
-        // Bundles a Slider with the get/set/format/visualization glue needed to keep it in sync
-        // with AppSettings, so adding another slider is one AddSlider(...) call.
+        // Keeps one slider's controls in sync with AppSettings.
         private sealed class SliderSetting
         {
+            public required SliderDefinition Definition { get; init; }
             public required Slider Slider { get; init; }
             public required Label Readout { get; init; }
-            public required Func<int> Get { get; init; }
-            public required Action<int> Set { get; init; }
-            public required Func<int, string> FormatReadout { get; init; }
-            public required Action RequestSave { get; init; }
             public CurvePreview? Curve { get; init; }
-            public Func<int, double, double>? CurveFn { get; init; }
             public RadialGauge? Gauge { get; init; }
-            public Func<int, double>? GaugeFraction { get; init; }
 
             // What the slider last showed, so reshowing the window redraws only a changed value.
             private int? _shown;
 
             public void RefreshFromSettings()
             {
-                int value = Math.Clamp(Get(), Slider.Minimum, Slider.Maximum);
+                int value = Definition.Range.Clamp(Definition.Get(AppSettings.Instance));
                 if (value == _shown)
                     return;
                 Slider.Value = value;
-                Readout.Text = FormatReadout(value);
+                Readout.Text = Definition.FormatReadout(value);
                 UpdateViz();
                 _shown = value;
             }
 
             public void Commit()
             {
-                Set(Slider.Value);
+                Definition.Set(AppSettings.Instance, Slider.Value);
                 RequestSave();
-                Readout.Text = FormatReadout(Slider.Value);
+                Readout.Text = Definition.FormatReadout(Slider.Value);
                 UpdateViz();
                 _shown = Slider.Value;
             }
 
             private void UpdateViz()
             {
-                if (Curve != null && CurveFn != null)
+                int v = Slider.Value;
+                if (Curve != null && Definition.Curve is { } curve)
                 {
-                    int v = Slider.Value;
-                    Curve.CurveFn = t => CurveFn(v, t);
+                    Curve.CurveFn = t => curve(v, t);
                     Curve.Redraw();
                 }
-                if (Gauge != null && GaugeFraction != null)
-                    Gauge.Fraction = GaugeFraction(Slider.Value);
+                if (Gauge != null && Definition.Gauge is { } fraction)
+                    Gauge.Fraction = fraction(v);
             }
         }
 
@@ -162,71 +156,9 @@ namespace ControllerMagic
             AddHidHideToggle();
             EndCard();
 
-            BeginCard(SettingsPage.Mouse);
-            AddSlider(
-                name: "Deadzone",
-                range: AppSettings.StickDeadZoneRange,
-                get: () => AppSettings.Instance.StickDeadZone,
-                set: v => AppSettings.Instance.StickDeadZone = v,
-                formatReadout: v => $"{v} / 32767",
-                gaugeFraction: v => v / (double)AppSettings.StickDeadZoneRange.Max);
-            AddSlider(
-                name: "Sensitivity",
-                range: AppSettings.StickSensitivityRange,
-                get: () => AppSettings.StickSensitivityRange.ToSlider(AppSettings.Instance.StickSensitivity),
-                set: v => AppSettings.Instance.StickSensitivity = AppSettings.StickSensitivityRange.FromSlider(v),
-                formatReadout: v => (v / 1000f).ToString("0.000"));
-            AddSlider(
-                name: "Acceleration curve",
-                range: AppSettings.StickAccelPowerRange,
-                get: () => AppSettings.StickAccelPowerRange.ToSlider(AppSettings.Instance.StickAccelPower),
-                set: v => AppSettings.Instance.StickAccelPower = AppSettings.StickAccelPowerRange.FromSlider(v),
-                formatReadout: v => (v / 10f).ToString("0.0"),
-                curveFn: (v, t) => Math.Pow(t, v / 10.0));
-            AddSlider(
-                name: "Speed ramp-up",
-                range: AppSettings.StickRampSecondsRange,
-                get: () => AppSettings.StickRampSecondsRange.ToSlider(AppSettings.Instance.StickRampSeconds),
-                set: v => AppSettings.Instance.StickRampSeconds = AppSettings.StickRampSecondsRange.FromSlider(v),
-                formatReadout: v => (v / 100f).ToString("0.00") + "s",
-                curveFn: (v, t) =>
-                {
-                    double seconds = v / 100.0;
-                    return ControllerPoller.ComputeHoldRamp(t * seconds, seconds);
-                });
-            AddSlider(
-                name: "Touchpad speed",
-                range: AppSettings.TouchpadSpeedRange,
-                get: () => AppSettings.Instance.TouchpadSpeed,
-                set: v => AppSettings.Instance.TouchpadSpeed = v,
-                formatReadout: v => $"{v} px",
-                gaugeFraction: v => (v - AppSettings.TouchpadSpeedRange.Min) /
-                    (double)(AppSettings.TouchpadSpeedRange.Max - AppSettings.TouchpadSpeedRange.Min));
-            EndCard();
-
-            BeginCard(SettingsPage.Deadzones);
-            AddSlider(
-                name: "Scroll",
-                range: AppSettings.ScrollDeadZoneRange,
-                get: () => AppSettings.Instance.ScrollDeadZone,
-                set: v => AppSettings.Instance.ScrollDeadZone = v,
-                formatReadout: v => v.ToString());
-            AddSlider(
-                name: "Keyboard",
-                range: AppSettings.KeyboardDeadZoneRange,
-                get: () => AppSettings.Instance.KeyboardDeadZone,
-                set: v => AppSettings.Instance.KeyboardDeadZone = v,
-                formatReadout: v => v.ToString());
-            EndCard();
-
-            BeginCard(SettingsPage.Controller);
-            AddSlider(
-                name: "Turn off when idle",
-                range: AppSettings.ControllerIdleOffMinutesRange,
-                get: () => AppSettings.Instance.ControllerIdleOffMinutes,
-                set: v => AppSettings.Instance.ControllerIdleOffMinutes = v,
-                formatReadout: v => v == 0 ? "Never" : $"{v} min");
-            EndCard();
+            AddSliderPage(SettingsPage.Mouse);
+            AddSliderPage(SettingsPage.Deadzones);
+            AddSliderPage(SettingsPage.Controller);
 
             BeginCard(SettingsPage.FullScreenApps);
             AddChipField(
@@ -258,12 +190,12 @@ namespace ControllerMagic
             {
                 Location = new Point(0, 0),
                 Size = new Size(ClientSize.Width, barHeight),
-                BackColor = Theme.TitlebarBg,
+                BackColor = Palette.TitlebarBg,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             };
             bar.Paint += (_, e) =>
             {
-                using var pen = new Pen(Theme.Line);
+                using var pen = new Pen(Palette.Line);
                 e.Graphics.DrawLine(pen, 0, bar.Height - 1, bar.Width, bar.Height - 1);
             };
 
@@ -282,7 +214,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(44, 12),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
             var close = new GlyphButton
             {
@@ -290,9 +222,9 @@ namespace ControllerMagic
                 Size = new Size(28, 28),
                 Location = new Point(ClientSize.Width - 38, 6),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                ForeColor = Theme.Muted,
-                HoverColor = Theme.Ink,
-                FocusColor = Theme.Accent,
+                ForeColor = Palette.Muted,
+                HoverColor = Palette.Ink,
+                FocusColor = Palette.Accent,
                 Font = Theme.GlyphFont,
                 AccessibleName = "Close",
             };
@@ -320,12 +252,12 @@ namespace ControllerMagic
             {
                 Location = new Point(0, _layoutY),
                 Size = new Size(ClientSize.Width, rowHeight),
-                BackColor = Theme.Surface,
+                BackColor = Palette.Surface,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             };
             row.Paint += (_, e) =>
             {
-                using var pen = new Pen(Theme.Line);
+                using var pen = new Pen(Palette.Line);
                 e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
             };
 
@@ -333,7 +265,7 @@ namespace ControllerMagic
             {
                 Size = new Size(8, 8),
                 Location = new Point(16, 13),
-                BackColor = Theme.Muted,
+                BackColor = Palette.Muted,
             };
             _statusDot.Paint += (_, e) =>
             {
@@ -348,7 +280,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(31, 9),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Muted,
+                ForeColor = Palette.Muted,
             };
 
             row.Controls.Add(_statusDot);
@@ -365,12 +297,12 @@ namespace ControllerMagic
             if (_statusLabel == null || _statusDot == null) return;
 
             bool connected = _poller.IsControllerConnected;
-            Color dotColor = connected ? Theme.Good : Theme.Muted;
+            Color dotColor = connected ? Palette.Good : Palette.Muted;
             // Assigning a different colour repaints the dot; the same one must not, as this ticks every 500 ms.
             if (_statusDot.BackColor != dotColor)
                 _statusDot.BackColor = dotColor;
             _statusLabel.Text = _poller.ControllerStatusText;
-            _statusLabel.ForeColor = connected ? Theme.Ink : Theme.Muted;
+            _statusLabel.ForeColor = connected ? Palette.Ink : Palette.Muted;
 
             RefreshReconnectIcon();
         }
@@ -395,7 +327,7 @@ namespace ControllerMagic
             {
                 Location = new Point(Theme.NavWidth, _layoutY),
                 Size = new Size(ClientSize.Width - Theme.NavWidth, 0),
-                BackColor = Theme.Bg,
+                BackColor = Palette.Bg,
                 AccessibleName = "Settings page",
             };
             EnableDragging(_pageHost);
@@ -484,7 +416,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding, _cardY),
                 Font = Theme.CaptionFont,
-                ForeColor = Theme.Muted,
+                ForeColor = Palette.Muted,
             };
             _card.Controls.Add(head);
             _cardY += 22;
@@ -502,20 +434,24 @@ namespace ControllerMagic
 
         // ============ controls ============
 
-        private void AddSlider(
-            string name, SettingRange range,
-            Func<int> get, Action<int> set, Func<int, string> formatReadout,
-            Func<int, double, double>? curveFn = null,
-            Func<int, double>? gaugeFraction = null)
+        private void AddSliderPage(SettingsPage page)
+        {
+            BeginCard(page);
+            foreach (var definition in SliderDefinition.On(page))
+                AddSlider(definition);
+            EndCard();
+        }
+
+        private void AddSlider(SliderDefinition definition)
         {
             if (_card == null) throw new InvalidOperationException("AddSlider called outside a card");
 
             var nameLabel = new Label
             {
-                Text = name,
+                Text = definition.Name,
                 AutoSize = true,
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
             _card.Controls.Add(nameLabel);
 
@@ -524,48 +460,44 @@ namespace ControllerMagic
                 AutoSize = false,
                 TextAlign = ContentAlignment.MiddleRight,
                 Font = Theme.MonoFont,
-                ForeColor = Theme.Accent,
+                ForeColor = Palette.Accent,
             };
             _card.Controls.Add(readout);
 
             var slider = new Slider
             {
-                Minimum = range.Min,
-                Maximum = range.Max,
+                Minimum = definition.Range.Min,
+                Maximum = definition.Range.Max,
                 TabIndex = _nextTabIndex++,
-                AccessibleName = name,
+                AccessibleName = definition.Name,
             };
             _card.Controls.Add(slider);
 
             CurvePreview? curve = null;
             RadialGauge? gauge = null;
-            if (curveFn != null)
+            if (definition.Curve != null)
             {
                 curve = new CurvePreview { Size = new Size(VizWidth, VizHeight) };
                 _card.Controls.Add(curve);
             }
-            else if (gaugeFraction != null)
+            else if (definition.Gauge != null)
             {
                 gauge = new RadialGauge { Size = new Size(VizWidth, VizHeight) };
                 _card.Controls.Add(gauge);
             }
 
-            string widestReadout = WiderText(formatReadout(range.Min), formatReadout(range.Max), readout.Font);
+            string widestReadout = WiderText(
+                definition.FormatReadout(definition.Range.Min), definition.FormatReadout(definition.Range.Max), readout.Font);
             _sliderRows.Add(new SliderRow(_card, _cardY, nameLabel, slider, readout, (Control?)curve ?? gauge, widestReadout));
             _cardY += SliderRowStep;
 
             var setting = new SliderSetting
             {
+                Definition = definition,
                 Slider = slider,
                 Readout = readout,
-                Get = get,
-                Set = set,
-                FormatReadout = formatReadout,
-                RequestSave = RequestSave,
                 Curve = curve,
-                CurveFn = curveFn,
                 Gauge = gauge,
-                GaugeFraction = gaugeFraction,
             };
             setting.RefreshFromSettings();
             slider.Scroll += (_, __) => setting.Commit();
@@ -607,7 +539,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding, _cardY + 3),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
 
             // AppSettings' last-known value shows immediately - it's already in memory, no I/O
@@ -667,7 +599,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding, _cardY + 3),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
 
             var toggle = new ToggleSwitch
@@ -742,7 +674,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding, _cardY + 3),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
 
             // Starts disabled/unchecked-looking until the background driver probe below decides
@@ -765,7 +697,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding + title.PreferredWidth + 4, _cardY + 4),
                 Font = Theme.IconFont,
-                ForeColor = Theme.Accent,
+                ForeColor = Palette.Accent,
                 Visible = false,
                 AccessibleName = ReconnectHint,
             };
@@ -784,7 +716,7 @@ namespace ControllerMagic
                 TextAlign = ContentAlignment.MiddleRight,
                 Bounds = new Rectangle(statusX, _cardY, Math.Max(0, toggle.Left - VizGap - statusX), toggle.Height),
                 Font = Theme.CaptionFont,
-                ForeColor = Theme.Muted,
+                ForeColor = Palette.Muted,
             };
             _card.Controls.Add(title);
             _card.Controls.Add(reconnectIcon);
@@ -920,7 +852,7 @@ namespace ControllerMagic
                 AutoSize = true,
                 Location = new Point(CardPadding, _cardY),
                 Font = Theme.UiFontBold,
-                ForeColor = Theme.Ink,
+                ForeColor = Palette.Ink,
             };
             _card.Controls.Add(nameLabel);
             _cardY += 20;
@@ -932,7 +864,7 @@ namespace ControllerMagic
                 TabIndex = _nextTabIndex++,
                 AccessibleName = label,
             };
-            chips.ApplyPalette(Theme.Bg, Theme.Line, Theme.Ink, Theme.Muted, Theme.Surface2, Theme.Accent);
+            chips.ApplyPalette(Palette.Bg, Palette.Line, Palette.Ink, Palette.Muted, Palette.Surface2, Palette.Accent);
             chips.SetItems(getItems());
             chips.ItemsChanged += items =>
             {

@@ -6,14 +6,14 @@ namespace ControllerMagic
     // bordered surface reads as one unit before a single label inside it is even read.
     internal sealed class CardPanel : Panel
     {
-        public Color BorderColor { get; set; } = Theme.Line;
+        public Color BorderColor { get; set; } = Palette.Line;
         public float CornerRadius { get; set; } = 8f;
 
         public CardPanel()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Theme.Surface;
+            BackColor = Palette.Surface;
             AccessibleRole = AccessibleRole.Grouping;
         }
 

@@ -24,7 +24,7 @@ internal sealed class NavList : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
-        BackColor = Theme.Surface;
+        BackColor = Palette.Surface;
         Font = Theme.UiFont;
         AccessibleRole = AccessibleRole.List;
     }
@@ -155,7 +155,7 @@ internal sealed class NavList : Control
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        using (var edge = new Pen(Theme.Line))
+        using (var edge = new Pen(Palette.Line))
             g.DrawLine(edge, Width - 1, 0, Width - 1, Height);
 
         for (int i = 0; i < _items.Length; i++)
@@ -171,20 +171,20 @@ internal sealed class NavList : Control
         if (selected || hot)
         {
             using var path = ToggleSwitch.RoundedRect(bounds, ItemRadius);
-            using var fill = new SolidBrush(selected ? Theme.NavSelected : Theme.Surface2);
+            using var fill = new SolidBrush(selected ? Palette.NavSelected : Palette.Surface2);
             g.FillPath(fill, path);
         }
 
         if (selected)
         {
-            using var bar = new SolidBrush(Theme.Accent);
+            using var bar = new SolidBrush(Palette.Accent);
             var barRect = new Rectangle(bounds.Left + Scaled(3), bounds.Top + Scaled(10), Scaled(3), bounds.Height - Scaled(20));
             using var barPath = ToggleSwitch.RoundedRect(barRect, Scaled(3) / 2f);
             g.FillPath(bar, barPath);
         }
 
-        Color textColor = selected || hot ? Theme.Ink : Theme.Muted;
-        Color iconColor = selected ? Theme.Accent : textColor;
+        Color textColor = selected || hot ? Palette.Ink : Palette.Muted;
+        Color iconColor = selected ? Palette.Accent : textColor;
         var iconRect = new Rectangle(bounds.Left + Scaled(14), bounds.Top, Scaled(IconWidth), bounds.Height);
         var textRect = new Rectangle(iconRect.Right + Scaled(6), bounds.Top, bounds.Right - iconRect.Right - Scaled(10), bounds.Height);
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
@@ -196,7 +196,7 @@ internal sealed class NavList : Control
         {
             var ring = Rectangle.Inflate(bounds, -1, -1);
             using var path = ToggleSwitch.RoundedRect(ring, ItemRadius);
-            using var pen = new Pen(Theme.Accent, 1.5f);
+            using var pen = new Pen(Palette.Accent, 1.5f);
             g.DrawPath(pen, path);
         }
     }
