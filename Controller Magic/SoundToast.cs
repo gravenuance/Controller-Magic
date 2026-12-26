@@ -66,7 +66,7 @@ internal sealed class SoundToast : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Theme.Surface;
+        BackColor = Palette.Surface;
         DoubleBuffered = true;
         AccessibleRole = AccessibleRole.Alert;
 
@@ -143,16 +143,16 @@ internal sealed class SoundToast : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using (var pen = new Pen(Theme.Line))
+        using (var pen = new Pen(Palette.Line))
             e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
 
         int padding = LogicalToDeviceUnits(SidePadding);
         var glyphBounds = new Rectangle(padding, 0, GlyphSlotWidth(), Height);
-        TextRenderer.DrawText(e.Graphics, _glyph, Theme.IconFont, glyphBounds, Theme.Accent, TextFlags);
+        TextRenderer.DrawText(e.Graphics, _glyph, Theme.IconFont, glyphBounds, Palette.Accent, TextFlags);
 
         int textX = glyphBounds.Right + LogicalToDeviceUnits(GlyphGap);
         var textBounds = new Rectangle(textX, 0, Width - padding - textX, Height);
-        TextRenderer.DrawText(e.Graphics, _text, Theme.UiFontBold, textBounds, Theme.Ink, TextFlags);
+        TextRenderer.DrawText(e.Graphics, _text, Theme.UiFontBold, textBounds, Palette.Ink, TextFlags);
     }
 
     protected override void Dispose(bool disposing)

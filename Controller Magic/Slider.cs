@@ -26,10 +26,10 @@ namespace ControllerMagic
         // so programmatic Value assignment during initial load doesn't trigger a save.
         public event EventHandler? Scroll;
 
-        public Color TrackColor { get; set; } = Theme.Surface2;
-        public Color TrackBorder { get; set; } = Theme.Line;
-        public Color FillColor { get; set; } = Theme.Accent;
-        public Color ThumbOutline { get; set; } = Theme.Bg;
+        public Color TrackColor { get; set; } = Palette.Surface2;
+        public Color TrackBorder { get; set; } = Palette.Line;
+        public Color FillColor { get; set; } = Palette.Accent;
+        public Color ThumbOutline { get; set; } = Palette.Bg;
 
         public Slider()
         {

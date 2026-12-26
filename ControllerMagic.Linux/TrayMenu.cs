@@ -1,0 +1,71 @@
+using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+
+namespace ControllerMagic;
+
+// The tray icon and its menu, with the Windows version's items. The desktop draws both; Ubuntu does it
+// through the app indicator extension it comes with.
+internal sealed class TrayMenu : IDisposable
+{
+    private const string Text = "Controller Magic";
+    private const string PausedText = "Controller Magic (paused)";
+
+    // The desktop shows them smaller; the rest is for screens with a higher scale.
+    private const int IconPixels = 32;
+
+    private readonly Bitmap _pauseIcon = MenuIcon("Pause");
+    private readonly Bitmap _resumeIcon = MenuIcon("Resume");
+    private readonly Bitmap[] _otherIcons = [MenuIcon("General"), MenuIcon("Restart"), MenuIcon("Close")];
+    private readonly TrayIcon _icon;
+
+    public TrayMenu(Action openSettings, Action<Request> ask)
+    {
+        PauseItem = Item("Pause", _pauseIcon, () => ask(Request.TogglePause));
+        Menu =
+        [
+            Item("Settings...", _otherIcons[0], openSettings),
+            PauseItem,
+            new NativeMenuItemSeparator(),
+            Item("Restart", _otherIcons[1], () => ask(Request.Restart)),
+            Item("Exit", _otherIcons[2], () => ask(Request.Stop)),
+        ];
+
+        using var icon = AssetLoader.Open(new Uri("avares://controller-magic/Assets/controller.ico"));
+        _icon = new TrayIcon { Icon = new WindowIcon(icon), ToolTipText = Text, Menu = Menu, IsVisible = true };
+        // A double click on Ubuntu, as on Windows.
+        _icon.Clicked += (_, _) => openSettings();
+    }
+
+    internal NativeMenu Menu { get; }
+
+    internal NativeMenuItem PauseItem { get; }
+
+    internal string? ToolTipText => _icon.ToolTipText;
+
+    public void ShowPaused(bool paused)
+    {
+        PauseItem.Header = paused ? "Resume" : "Pause";
+        PauseItem.Icon = paused ? _resumeIcon : _pauseIcon;
+        _icon.ToolTipText = paused ? PausedText : Text;
+    }
+
+    public void Dispose()
+    {
+        _icon.Dispose();
+        _pauseIcon.Dispose();
+        _resumeIcon.Dispose();
+        foreach (var icon in _otherIcons)
+            icon.Dispose();
+    }
+
+    private static NativeMenuItem Item(string text, Bitmap icon, Action onClick)
+    {
+        var item = new NativeMenuItem(text) { Icon = icon };
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    // The menu is light or dark with the desktop, and this colour reads on both.
+    private static Bitmap MenuIcon(string name) => ControllerMagic.Icon.ToBitmap(name, Tokens.Muted, IconPixels);
+}

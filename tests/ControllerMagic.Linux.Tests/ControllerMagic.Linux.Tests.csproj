@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Not Avalonia.Headless.XUnit, which has no version for xUnit 4 yet. -->
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\ControllerMagic.Linux\ControllerMagic.Linux.csproj" />
   </ItemGroup>
 

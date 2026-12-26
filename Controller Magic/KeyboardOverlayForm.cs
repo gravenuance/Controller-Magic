@@ -25,11 +25,11 @@
         // key that makes the rest of the window invisible, so only these drawn tiles show up
         // floating over the desktop. Everything drawn onto it follows the amber instrument-panel
         // palette used everywhere else now, in place of the old neon lime.
-        private readonly SolidBrush _textBrush = new(Theme.Ink);
-        private static readonly Color HotTile = Color.FromArgb(220, Theme.Accent);
-        private static readonly Color NormalTile = Color.FromArgb(190, Theme.Surface);
+        private readonly SolidBrush _textBrush = new(Palette.Ink);
+        private static readonly Color HotTile = Color.FromArgb(220, Palette.Accent);
+        private static readonly Color NormalTile = Color.FromArgb(190, Palette.Surface);
         private readonly SolidBrush _tileBrush = new(NormalTile); // recoloured for each tile
-        private readonly Pen _pen = new(Theme.Accent, 1.5f);
+        private readonly Pen _pen = new(Palette.Accent, 1.5f);
         private readonly Font _tileFont = new("Segoe UI", 16f, FontStyle.Bold);
         private readonly Font _legendFont = new("Segoe UI", 12f, FontStyle.Regular);
         private readonly StringFormat _centerFormat = new()

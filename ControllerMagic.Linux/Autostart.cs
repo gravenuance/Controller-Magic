@@ -7,7 +7,44 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
 {
     private const string CommandKey = "Exec=";
 
+    // How desktops write "switched off" into an entry they keep.
+    private static readonly string[] OffLines = ["Hidden=true", "X-GNOME-Autostart-enabled=false"];
+
     private readonly string _entryPath = Path.Combine(configFolder, "autostart", "controller-magic.desktop");
+
+    public bool IsOn
+    {
+        get
+        {
+            try
+            {
+                return File.Exists(_entryPath) && !File.ReadLines(_entryPath).Any(OffLines.Contains);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.Warning($"Autostart: couldn't read {_entryPath}", ex);
+                return false;
+            }
+        }
+    }
+
+    // For the Settings window, which then shows IsOn: a change that failed is logged and not saved.
+    public void TrySet(bool on, AppSettings settings)
+    {
+        try
+        {
+            if (on)
+                Write(NewEntry());
+            else if (File.Exists(_entryPath))
+                File.Delete(_entryPath);
+            settings.RunAtStartup = on;
+            settings.RequestSave();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warning($"Autostart: couldn't change {_entryPath}", ex);
+        }
+    }
 
     // On from the first start ever, as on Windows; later starts only bring the entry up to date.
     public void Initialize(AppSettings settings)
@@ -35,15 +72,15 @@ internal sealed class Autostart(string configFolder, string executable, AppLog l
 
     private void Refresh(AppSettings settings)
     {
-        bool exists = File.Exists(_entryPath);
-        if (exists)
+        if (File.Exists(_entryPath))
             PointAtThisCopy();
 
-        if (settings.RunAtStartup == exists)
+        bool on = IsOn;
+        if (settings.RunAtStartup == on)
             return;
 
-        log.Info($"Autostart: starting at login is {(exists ? "on" : "off")}, as {_entryPath} {(exists ? "exists" : "is gone")}");
-        settings.RunAtStartup = exists;
+        log.Info($"Autostart: starting at login is {(on ? "on" : "off")}, as in {_entryPath}");
+        settings.RunAtStartup = on;
         settings.Save();
     }
 

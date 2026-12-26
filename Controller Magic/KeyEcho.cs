@@ -50,7 +50,7 @@ internal sealed class KeyEchoForm : Form
     private readonly KeyEchoAnimation _animation;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly FontFamily _fontFamily = new("Segoe UI");
-    private readonly SolidBrush _fill = new(Theme.Accent);
+    private readonly SolidBrush _fill = new(Palette.Accent);
     private readonly Pen _outline = new(OutlineColor, OutlineWidth) { LineJoin = LineJoin.Round };
     private readonly StringFormat _centred = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
     // The letter's outline at full size, built once per echo; each frame only scales it.

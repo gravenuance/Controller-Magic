@@ -89,7 +89,7 @@ namespace ControllerMagic
 
         private void UpdateCursor() => Cursor = Enabled && !Busy ? Cursors.Hand : Cursors.Default;
 
-        private static Color Muted(Color c) => Blend(c, Theme.Muted, 0.6f);
+        private static Color Muted(Color c) => Blend(c, Palette.Muted, 0.6f);
 
         private static Color Blend(Color a, Color b, float t) => Color.FromArgb(
             (int)(a.R + ((b.R - a.R) * t)),

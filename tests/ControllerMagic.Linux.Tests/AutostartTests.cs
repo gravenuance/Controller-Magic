@@ -86,6 +86,17 @@ public sealed class AutostartTests : IDisposable
     }
 
     // The short form the autostart specification gives for switching an entry off.
+    [Theory]
+    [InlineData("Hidden=true")]
+    [InlineData("X-GNOME-Autostart-enabled=false")]
+    public void EntrySwitchedOffByTheDesktop_IsShownAsOff(string line)
+    {
+        Initialize();
+        File.AppendAllText(EntryPath, line + "\n");
+
+        Assert.False(Initialize().RunAtStartup);
+    }
+
     [Fact]
     public void EntryHiddenByTheUser_IsLeftAlone()
     {
