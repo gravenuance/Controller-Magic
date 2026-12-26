@@ -35,7 +35,7 @@
 
   <ItemGroup>
     <!-- Lets ControllerMagic.Tests exercise internal-only surface (pure logic like
-         ControllerPoller.ComputeHoldRamp, AppSettings' load/migrate path) without widening those
+         ControllerPoller.ComputeHoldRamp) without widening those
          members to public just for testability. -->
     <InternalsVisibleTo Include="ControllerMagic.Tests" />
   </ItemGroup>
