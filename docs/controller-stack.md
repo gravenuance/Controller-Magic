@@ -69,5 +69,39 @@ The chosen stack also moves a later Linux port closer:
 | Job | Windows | Linux |
 |---|---|---|
 | Read the pad | SDL3 | SDL3 (same code) |
-| Hide the real pad | HidHide | `EVIOCGRAB` on the evdev node, or a udev rule |
+| Hide the real pad | HidHide | A udev rule plus reconnecting the pad's driver (below) |
 | Switch an idle Bluetooth pad off | `BluetoothApis.dll` | BlueZ `Device1.Disconnect` over D-Bus |
+
+### Hiding a pad on Linux
+
+Hiding works on Ubuntu 26.04 without a driver of our own. In a proof of concept on 2026-12-26, the steps below hid a real DualSense on USB from a normal user's programs, while a reader of ours kept the pad. It ran in WSL, so Steam itself hasn't been tried yet, and a test rule stood in for the access a desktop login gives the user. Virtual Xbox pads were hidden with the same kind of rule plus `udevadm trigger`, which leaves connections that are already open working.
+
+The device nodes are handed to a system group, `controllermagic`, which the installer has to create (`groupadd --system`). The app's pad reader runs in that group and the user's account must not be in it, or Steam would keep its access. Hiding takes root and three steps:
+
+1. Write this rule to `/run/udev/rules.d/72-controllermagic-hide.rules`, creating the folder if it is missing. This example matches every USB DualSense, by the HID parent's name:
+
+   ```
+   ACTION!="remove", SUBSYSTEM=="input|hidraw", KERNEL=="event*|js*|hidraw*", KERNELS=="0003:054C:0CE6.*", TAG-="uaccess", OWNER:="root", GROUP:="controllermagic", MODE:="0660", RUN:="/usr/bin/setfacl -b $devnode"
+   ```
+
+2. Run `udevadm control --reload`.
+3. Unbind the pad from its HID driver and bind it again, through `unbind` and `bind` in the driver's sysfs folder. The kernel then drops every open connection, so a program that was already reading the pad loses it.
+
+Restoring deletes the rule and repeats steps 2 and 3. Nothing has to keep running while a pad is hidden. It stays hidden when it is unplugged and plugged in again, and a reboot clears `/run`.
+
+What to avoid. The first point wasn't tested, the rest come from the tests:
+
+- **`EVIOCGRAB` isn't enough.** It stops other readers of the input device but not of the hidraw node, which Steam's own udev rules open for PlayStation and Nintendo pads.
+- **`RUN` has to be final (`:=`).** With `RUN+=`, later rules could still match the `uaccess` tag that this rule had removed. The test's stand-in rule gave the user access back 18 of 20 times on the hidraw node, 20 of 20 on the joystick node and 0 of 20 on the event node. Ubuntu's own `73-seat-late.rules` matched and queued its step too. With `RUN:=` it was 0 of 20 on all three.
+- **Permissions alone don't close a connection.** Without step 3, a program that ignores udev events keeps reading until the pad reconnects.
+- **Don't recreate device nodes by hand.** The kernel doesn't delete a node it didn't make, so it outlives the pad and blocks its return.
+- **Don't match `hidrawN`.** The number can change when a pad reconnects while its old node is still open. Telling two identical pads apart needs the USB port or the Bluetooth address.
+
+InputPlumber was considered and rejected: it offers other programs a virtual pad, which Steam would see too, and it is GPL-3.0.
+
+**Go for the next step**, a test on a real desktop from a live USB stick. It has to answer what WSL can't:
+
+- Whether Steam loses the pad, and the Guide button no longer opens Big Picture.
+- Whether hiding holds against the access a real desktop login gives, also after locking the screen, switching users and sleep.
+- Whether step 3 works over Bluetooth, and with the kernel's `hid-playstation` and `hid-nintendo` drivers. WSL used `hid-generic`.
+- How to do step 3 for Xbox pads on USB. Their `xpad` driver is a USB driver, not a HID one.
