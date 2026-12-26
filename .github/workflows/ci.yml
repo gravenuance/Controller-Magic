@@ -51,7 +51,7 @@ jobs:
       - name: Install what the Linux tests need
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends acl dbus pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev wireplumber
+          sudo apt-get install -qy --no-install-recommends acl dbus libice6 libsm6 libxcursor1 libxi6 libxrandr2 pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev wireplumber x11-utils xvfb
 
       # These also restore (locked, as CI=true) and build with warnings as errors.
       - name: Test the core (Release)
@@ -65,7 +65,7 @@ jobs:
         run: dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/app"
 
       # The script clears its user's folders, so it gets a user of its own.
-      - name: Drive a virtual mouse and the volume with a virtual pad
+      - name: Drive the app with a virtual pad on a virtual desktop
         run: |
           sudo modprobe uinput
           sudo useradd --create-home tester
