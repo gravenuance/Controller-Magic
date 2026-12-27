@@ -6,7 +6,7 @@ internal static class LinuxPoller
     public static ControllerPoller Create(IDesktopInput input, SoundServer sound, IShellExtension shell) => new(new PollerPlatform
     {
         Input = input,
-        Foreground = new GnomeForegroundWindow(shell),
+        Foreground = new GnomeForegroundWindow(shell, new ProcessNameCache()),
         Windows = new GnomeDesktopWindows(shell),
         SoundOutputs = new LinuxSoundOutputs(sound),
         Volume = new LinuxVolume(sound),

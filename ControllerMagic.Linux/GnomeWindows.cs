@@ -1,13 +1,15 @@
 namespace ControllerMagic;
 
+internal static class ShellExtensionFocus
+{
+    // Another window can have come to the front since the caller asked.
+    public static FocusedWindow? FocusOn(this IShellExtension shell, nint window) =>
+        shell.Focus is { } focus && focus.Id == window ? focus : null;
+}
+
 // The window in front, as the extension last told it. Poll thread only.
 internal sealed class GnomeForegroundWindow(IShellExtension shell, ProcessNameCache processNames) : IForegroundWindow
 {
-    public GnomeForegroundWindow(IShellExtension shell)
-        : this(shell, new ProcessNameCache())
-    {
-    }
-
     public ForegroundState Read(out nint window)
     {
         var focus = shell.Focus;
@@ -22,14 +24,11 @@ internal sealed class GnomeForegroundWindow(IShellExtension shell, ProcessNameCa
     }
 
     public string? ProcessName(nint window) =>
-        Find(window) is { ProcessId: > 0 and var id } ? processNames.NameFor(window, id) : null;
+        shell.FocusOn(window) is { ProcessId: > 0 and var id } ? processNames.NameFor(window, id) : null;
 
-    public ReadOnlySpan<char> Title(nint window) => Find(window)?.Title;
+    public ReadOnlySpan<char> Title(nint window) => shell.FocusOn(window)?.Title;
 
-    public string ClassName(nint window) => Find(window)?.WindowClass is { Length: > 0 } name ? name : "unknown";
-
-    // Another window can have come to the front since Read.
-    private FocusedWindow? Find(nint window) => shell.Focus is { } focus && focus.Id == window ? focus : null;
+    public string ClassName(nint window) => shell.FocusOn(window)?.WindowClass is { Length: > 0 } name ? name : "unknown";
 }
 
 // The taskbar is GNOME's top bar and dock. Poll thread only.
@@ -42,14 +41,14 @@ internal sealed class GnomeDesktopWindows(IShellExtension shell) : IDesktopWindo
     public nint? TaskbarMonitorUnderCursor() => shell.Cursor() is { IsOnTaskbar: true, Monitor: var monitor } ? monitor : null;
 
     // The desktop leaves a window alone that is already there.
-    public nint MonitorOf(nint window) => shell.Focus is { } focus && focus.Id == window ? focus.Monitor : UnknownMonitor;
+    public nint MonitorOf(nint window) => shell.FocusOn(window)?.Monitor ?? UnknownMonitor;
 
     public HashSet<nint> TopLevelWindows() => [.. shell.Windows().Keys];
 
     // A window that has the focus is on the screen.
     public WindowReadiness Readiness(nint window)
     {
-        if (shell.Focus is not { } focus || focus.Id != window)
+        if (shell.FocusOn(window) is not { } focus)
             return WindowReadiness.NotYetShown;
 
         return focus.IsApp && focus.ProcessId != Environment.ProcessId ? WindowReadiness.Ready : WindowReadiness.NotAnAppWindow;

@@ -66,6 +66,15 @@ def window(name: str, code: str) -> object:
     return js(f"const w = global.display.list_all_windows().find(w => w.get_wm_class() === 'test.{name}'); {code}")
 
 
+def monitor_of(name: str) -> object:
+    return window(name, "return w.get_monitor();")
+
+
+def bring_up(name: str) -> None:
+    window(name, "w.activate(global.get_current_time());")
+    becomes_front(name)
+
+
 def open_window(name: str) -> subprocess.Popen[bytes]:
     program = subprocess.Popen(
         [*pads.AS_USER, "/usr/bin/python3", "-c", WINDOW.format(name=name)],
@@ -138,7 +147,7 @@ def start_app(program: Path = INSTALLED) -> subprocess.Popen[bytes]:
     app = subprocess.Popen(["setsid", *pads.AS_USER, str(program)], cwd="/", stderr=subprocess.DEVNULL,
                            env={**DESKTOP, "DISPLAY": ":0", "XAUTHORITY": str(authority)})
     if not wait_for(pads.find_device):
-        raise RuntimeError("the app didn't start")
+        raise RuntimeError(f"the app didn't start (exit code {app.poll()}): {pads.LOG.read_text(encoding='utf-8')[-1000:]}")
     return app
 
 
@@ -147,8 +156,8 @@ def stop_app(app: subprocess.Popen[bytes]) -> None:
     app.wait(pads.WAIT)
 
 
-def logs(text: str) -> int:
-    return pads.LOG.read_text(encoding="utf-8").count(text)
+def logged_times(text: str, count: int) -> bool:
+    return bool(wait_for(lambda: pads.LOG.read_text(encoding="utf-8").count(text) == count))
 
 
 def enabled() -> bool:
@@ -165,19 +174,19 @@ def check_fullscreen(pad: UInput, device: InputDevice) -> None:
     check("a fullscreen game gets the pad to itself", logged("suspended for fullscreen window of python3 (class test.game)"))
     check("so it doesn't click", pads.press(pad, device, e.BTN_SOUTH) == [])
     js("Main.overview.show();")
-    check("over the game, GNOME's overview gets the pad back", bool(wait_for(lambda: logs("input resumed") == 1)) and clicks())
+    check("over the game, GNOME's overview gets the pad back", logged_times("input resumed", 1) and clicks())
     js("Main.overview.hide();")
-    check("until it closes", bool(wait_for(lambda: logs("input suspended") == 2)))
+    check("until it closes", logged_times("input suspended", 2))
     window("game", "w.unmake_fullscreen();")
-    check("and a game that leaves full screen gives it back", bool(wait_for(lambda: logs("input resumed") == 2)) and clicks())
+    check("and a game that leaves full screen gives it back", logged_times("input resumed", 2) and clicks())
 
     video = open_window("video")
     check("B is Backspace in a window", pads.press(pad, device, e.BTN_EAST) == [(e.KEY_BACKSPACE, 1), (e.KEY_BACKSPACE, 0)])
     window("video", "w.make_fullscreen();")
-    wait_for(lambda: logs("input suspended") == 3)
+    logged_times("input suspended", 3)
     video.send_signal(signal.SIGUSR1)
     check("a fullscreen window that turns out to be a streaming service gives the pad back",
-          bool(wait_for(lambda: logs("input resumed") == 3)))
+          logged_times("input resumed", 3))
     check("where B leaves full screen", pads.press(pad, device, e.BTN_EAST) == [(e.KEY_ESC, 1), (e.KEY_ESC, 0)])
     window("video", "w.unmake_fullscreen();")
 
@@ -189,14 +198,13 @@ def check_dock(pad: UInput, device: InputDevice) -> None:
     window("other", "w.move_to_monitor(0);")
     point_at(DOCK_ICON)
     pads.press(pad, device, e.BTN_SOUTH)
-    check("a click on the dock leaves the window in use where it is", window("other", "return w.get_monitor();") == 0)
+    check("a click on the dock leaves the window in use where it is", monitor_of("other") == 0)
     click()
     check("a window the dock brings up", becomes_front("docked"))
-    check("comes to the cursor's screen", becomes(lambda: window("docked", "return w.get_monitor();"), 1))
-    check("alone", window("other", "return w.get_monitor();") == 0)
+    check("comes to the cursor's screen", becomes(lambda: monitor_of("docked"), 1))
+    check("alone", monitor_of("other") == 0)
 
-    window("other", "w.activate(global.get_current_time());")
-    becomes_front("other")
+    bring_up("other")
     js("Main.panel.statusArea.quickSettings.menu.open();")
     # It has no place until it is drawn.
     x, y = wait_for(lambda: js("""const place = Main.panel.statusArea.quickSettings.menu.actor.get_transformed_position();
@@ -204,17 +212,15 @@ def check_dock(pad: UInput, device: InputDevice) -> None:
     point_at((int(x) + 40, int(y) + 60))
     pads.press(pad, device, e.BTN_SOUTH)
     js("Main.panel.closeQuickSettings();")
-    window("docked", "w.activate(global.get_current_time());")
-    check("so does one a menu of the top bar brings up", becomes(lambda: window("docked", "return w.get_monitor();"), 0))
+    bring_up("docked")
+    check("so does one a menu of the top bar brings up", becomes(lambda: monitor_of("docked"), 0))
 
-    window("other", "w.activate(global.get_current_time());")
-    becomes_front("other")
+    bring_up("other")
     point_at(SECOND_SCREEN)
     pads.press(pad, device, e.BTN_SOUTH)
-    window("docked", "w.activate(global.get_current_time());")
-    becomes_front("docked")
+    bring_up("docked")
     time.sleep(0.5)
-    check("one brought up without the dock stays", window("docked", "return w.get_monitor();") == 0)
+    check("one brought up without the dock stays", monitor_of("docked") == 0)
 
 
 def check_wheel(pad: UInput, device: InputDevice) -> None:
@@ -248,11 +254,11 @@ def check_impostor() -> None:
 def check_turning_off(pad: UInput) -> None:
     app = start_app()
     device = pads.find_device()
-    wait_for(lambda: logs("ShellExtension: connected") == 2)
+    logged_times("ShellExtension: connected", 2)
     window("game", "w.make_fullscreen(); w.activate(global.get_current_time());")
-    check("a fullscreen window in front at the start counts too", bool(wait_for(lambda: logs("input suspended") == 4)))
+    check("a fullscreen window in front at the start counts too", logged_times("input suspended", 4))
     run("gnome-extensions", "disable", UUID)
-    check("turned off, the pad works everywhere", bool(wait_for(lambda: logs("input resumed") == 4))
+    check("turned off, the pad works everywhere", logged_times("input resumed", 4)
           and pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK)
     pads.press(pad, device, e.BTN_THUMBL)
     check("and the wheel opens without it", logged("ShellExtension: gone for now"))
@@ -261,7 +267,7 @@ def check_turning_off(pad: UInput) -> None:
     time.sleep(2)
     check("a later start leaves it off", not enabled())
     run("gnome-extensions", "enable", UUID)
-    check("and turned on again, it works at once", bool(wait_for(lambda: logs("ShellExtension: connected") == 3)))
+    check("and turned on again, it works at once", logged_times("ShellExtension: connected", 3))
     stop_app(app)
 
 
