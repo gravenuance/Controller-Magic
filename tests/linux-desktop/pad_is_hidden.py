@@ -31,6 +31,9 @@ INSTALLED = Path("/usr/lib/controller-magic")
 UNIT = "controller-magic-pad.service"
 SESSION, APP_UNIT = "controller-magic-test-session", "controller-magic-test"
 DEVICE_NAME = "Controller Magic"
+# What pad_hiding.py leaves while anything is hidden.
+RECORD, RULE = Path("/run/controller-magic-hiding"), Path("/run/udev/rules.d/72-controller-magic-hide.rules")
+PLAYSTATION_DRIVER = Path("/sys/bus/hid/drivers/playstation")
 # What Steam's package adds, which opens a PlayStation pad's hidraw node to its user.
 STEAM_RULE = Path("/run/udev/rules.d/60-controller-magic-test-steam.rules")
 # Keeps the pad open and ends when it loses it.
@@ -118,6 +121,19 @@ def signal_app(name: str) -> None:
     subprocess.run(["systemctl", f"--machine={USER}@.host", "--user", "kill", f"--signal={name}", APP_UNIT], check=True)
 
 
+def signal_reader(name: str) -> None:
+    """The reader alone, as the whole service includes the step that gives the pad back."""
+    subprocess.run(["systemctl", "kill", "--kill-whom=main", f"--signal={name}", UNIT], check=True)
+
+
+def fail_next_restore() -> None:
+    """Puts a script in the place of pad_hiding.py that fails once and puts the real one back."""
+    script = INSTALLED / "pad_hiding.py"
+    real = script.with_suffix(".real")
+    script.rename(real)
+    script.write_text(f"import os\nos.replace({str(real)!r}, {str(script)!r})\nraise SystemExit('made to fail')\n", encoding="utf-8")
+
+
 def is_active() -> bool:
     return run("systemctl", "is-active", UNIT).stdout.strip() == "active"
 
@@ -202,7 +218,10 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     check("a keyboard isn't touched", keyboard.hid() == keyboard_before)
     check("the app still reads it", wait_for(lambda: clicks(pad)))
     touchpads = [text for node in pad.nodes() if "ID_INPUT_TOUCHPAD=1" in (text := run("udevadm", "info", str(node)).stdout)]
-    check("the desktop leaves its touchpad alone", all("LIBINPUT_IGNORE_DEVICE=1" in text for text in touchpads), f"{len(touchpads)} touchpads")
+    # Only the kernel's PlayStation driver makes one; WSL has none.
+    check("the desktop leaves its touchpad alone",
+          (touchpads or not PLAYSTATION_DRIVER.exists()) and all("LIBINPUT_IGNORE_DEVICE=1" in text for text in touchpads),
+          f"{len(touchpads)} touchpads")
 
     pad.unplug()
     wait_for(lambda: pad.hid() is None)
@@ -216,12 +235,19 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     timed("resumed, it hides it again", lambda: is_closed(pad))
     check("and reads it", wait_for(lambda: clicks(pad)))
 
-    subprocess.run(["systemctl", "kill", "--signal=KILL", UNIT], check=True)
+    fail_next_restore()
+    signal_app("USR1")
+    timed("when the service fails to give it back, the app sees to it", lambda: is_open(pad) and not RECORD.exists())
+    signal_app("USR1")
+    wait_for(lambda: is_closed(pad))
+    check("and later hides and reads it as before", wait_for(lambda: clicks(pad)) and is_closed(pad))
+
+    signal_reader("KILL")
     wait_for(lambda: not is_active())
     timed("after a crash of the reader, it is hidden again", lambda: is_closed(pad))
     check("and read", wait_for(lambda: clicks(pad)))
 
-    subprocess.run(["systemctl", "kill", "--signal=STOP", UNIT], check=True)
+    signal_reader("STOP")
     timed("when the reader hangs, the app has it stopped", lambda: not is_active())
     timed("and hides the pad again", lambda: is_closed(pad))
     check("and reads it as before", wait_for(lambda: clicks(pad)))
@@ -244,7 +270,7 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     wait_for(lambda: is_closed(pad))
     subprocess.run(["systemctl", "stop", SESSION], check=True)
     timed("when the user leaves the computer, the reader ends", lambda: not is_active())
-    check("and nothing of it is left", wait_for(lambda: not any(map(Path.exists, (Path("/run/udev/rules.d/72-controller-magic-hide.rules"), Path("/run/controller-magic-hiding"))))))
+    check("and nothing of it is left", wait_for(lambda: not RECORD.exists() and not RULE.exists()))
 
 
 def main() -> int:

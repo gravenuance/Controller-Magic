@@ -20,8 +20,8 @@ SYS = Path("/sys")
 GROUP = "controllermagic"
 # After the rules that grant access (60-steam-input, 70-*), before 73-seat-late, which acts on the uaccess tag.
 RULE_FILE = Path("/run/udev/rules.d/72-controller-magic-hide.rules")
-# Exists from before anything is hidden until all of it is back, and lists the devices with their drivers: one that
-# failed to reconnect has no device nodes to find it by.
+# Exists from before anything is hidden until all of it is back, which the app looks at. Lists the devices with their
+# drivers, as one that failed to reconnect has no device nodes to find it by, and with their modalias.
 RECORD = Path("/run/controller-magic-hiding")
 BIND_ATTEMPTS = 3
 # The desktop reads a pad's touchpad as root, so no permission stops it from moving the cursor a second time.
@@ -127,9 +127,20 @@ def reconnect(device: Path, driver: Path) -> bool:
     return (device / "driver").exists()
 
 
+def modalias(device: Path) -> str:
+    """The make and model of a device, as the kernel names them; empty when it is gone or has none."""
+    try:
+        return (device / "modalias").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def recorded_devices() -> dict[Path, Path]:
+    """The recorded devices that are still there. Another one can have taken the place of an Xbox pad, whose path is
+    that of its USB port."""
     lines = RECORD.read_text(encoding="utf-8").splitlines() if RECORD.exists() else []
-    return {Path(device): Path(driver) for device, driver in (line.split("\t") for line in lines)}
+    recorded = [(Path(device), Path(driver), kind) for device, driver, kind in (line.split("\t") for line in lines)]
+    return {device: driver for device, driver, kind in recorded if device.exists() and modalias(device) == kind}
 
 
 def udevadm(*arguments: str) -> None:
@@ -149,16 +160,29 @@ def group_of(node: Path) -> int:
     return device_file(node).stat().st_gid
 
 
+def misplaced_nodes(hidden: bool, group: int) -> Iterator[str]:
+    """The controllers' device files that are in our group and shouldn't be, or the other way round."""
+    for node in pad_nodes():
+        try:
+            if (group_of(node) == group) != hidden:
+                yield node.name
+        except OSError as error:
+            # Unplugged meanwhile.
+            print(f"{node.name}: {error}", file=sys.stderr)
+
+
 def apply_rules(hidden: bool, group: int) -> list[str]:
     """Reconnects every controller under the current rules, and returns what isn't as it should be afterwards."""
     udevadm("control", "--reload")
     devices = recorded_devices() | {
         device: (device / "driver").resolve() for node in pad_nodes() if (device := driven_device(node))
     }
-    RECORD.write_text("".join(f"{device}\t{driver}\n" for device, driver in devices.items()), encoding="utf-8")
+    RECORD.write_text(
+        "".join(f"{device}\t{driver}\t{modalias(device)}\n" for device, driver in devices.items()), encoding="utf-8"
+    )
     wrong = [device.name for device, driver in devices.items() if not reconnect(device, driver)]
     udevadm("settle", "--timeout=5")
-    return wrong + [node.name for node in pad_nodes() if (group_of(node) == group) != hidden]
+    return [*wrong, *misplaced_nodes(hidden, group)]
 
 
 def hide() -> None:

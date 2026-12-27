@@ -109,6 +109,7 @@ class Reconnecting(unittest.TestCase):
         for pad in self.pads:
             pad.mkdir(parents=True)
             (pad / "driver").symlink_to(self.driver)
+            (pad / "modalias").write_text("hid:b0003g0001v0000054Cp00000CE6\n", encoding="utf-8")
         for name, value in {
             "RECORD": self.root / "record", "RULE_FILE": self.root / "rules.d/hide.rules", "tell_driver": self.tell_driver,
             "udevadm": mock.Mock(), "group_of": self.group_of,
@@ -158,6 +159,20 @@ class Reconnecting(unittest.TestCase):
         pad_hiding.restore()
         self.assertEqual(self.connected(), [True, True])
         self.assertFalse(pad_hiding.RECORD.exists())
+
+    def test_another_device_in_the_place_of_a_recorded_pad_is_left_alone(self) -> None:
+        self.failing_binds = pad_hiding.BIND_ATTEMPTS
+        with self.assertRaises(SystemExit):
+            pad_hiding.hide()
+        (self.pads[0] / "modalias").write_text("usb:v1209p0001\n", encoding="utf-8")
+        pad_hiding.restore()
+        self.assertEqual(self.connected(), [False, True])
+        self.assertFalse(pad_hiding.RECORD.exists())
+
+    def test_a_pad_unplugged_during_the_last_check_does_not_fail_it(self) -> None:
+        with mock.patch.object(pad_hiding, "group_of", side_effect=FileNotFoundError("event5")):
+            pad_hiding.hide()
+        self.assertEqual(self.connected(), [True, True])
 
     def test_pads_the_rule_did_not_reach_fail_the_hiding(self) -> None:
         with mock.patch.object(pad_hiding, "group_of", return_value=self.THEIRS), self.assertRaises(SystemExit):

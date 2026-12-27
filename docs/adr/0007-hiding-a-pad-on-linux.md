@@ -26,7 +26,8 @@ The app also has to create a virtual mouse and keyboard through `/dev/uinput`, w
   and restore, so systemd gives the pad back however the reader ends. The reader ends itself when the app
   closes its connection, so a crash of the app gives the pad back too. A reader that hangs is stopped by the app.
 - **Nothing counts as restored until it is checked.** The script records each pad before it disconnects it, tries
-  again when one doesn't come back, and keeps the record until all of them have.
+  again when one doesn't come back, and keeps the record until all of them have. As long as the record is there after a
+  stop, the app runs the service again: systemd calls a stop a success even when the step after it failed.
 - **Root code is one short Python script,** `pad_hiding.py`, that takes no input from the user: it hides every
   controller there is, now and as they arrive. It leaves alone those other programs emulate through uinput, as
   Steam does; it can't tell those made through uhid from Bluetooth pads.

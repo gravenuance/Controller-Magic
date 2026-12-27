@@ -11,7 +11,7 @@ ExecStartPre=+/usr/bin/python3 -I /usr/lib/controller-magic/pad_hiding.py hide
 ExecStart=/usr/lib/controller-magic/controller-magic --read-pads
 # Runs however the reader ended, also when hiding failed.
 ExecStopPost=+/usr/bin/python3 -I /usr/lib/controller-magic/pad_hiding.py restore
-# More than pad_hiding.py can take: killed halfway, it would leave a pad without its driver.
+# Far more than pad_hiding.py needs: killed halfway, it leaves a pad without its driver until the next run.
 TimeoutStartSec=30
 TimeoutStopSec=30
 

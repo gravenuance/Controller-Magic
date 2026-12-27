@@ -47,7 +47,29 @@ public sealed class PadHidingTests : IDisposable
             _systemctl.Add(string.Join(' ', arguments));
             return _systemctlFails ? throw new InvalidOperationException("Access denied") : "";
         },
-        Path.Combine(_dir, "missing.service"));
+        Path.Combine(_dir, "missing.service"),
+        RecordPath);
+
+    private string RecordPath => Path.Combine(_dir, "hiding-record");
+
+    // With a service that fails to give the controllers back this many times: systemd still calls the stop a success.
+    private PadHiding NewHidingThatLeavesSome(int failures)
+    {
+        bool runs = false;
+        return new PadHiding(
+            arguments =>
+            {
+                _systemctl.Add(arguments[1]);
+                if (arguments[1] == "start")
+                    File.WriteAllText(RecordPath, "");
+                else if (runs && failures-- <= 0)
+                    File.Delete(RecordPath);
+                runs = arguments[1] == "start";
+                return "";
+            },
+            Path.Combine(_dir, "missing.service"),
+            RecordPath);
+    }
 
     private Task StartService() => Task.Run(() =>
         new PadReaderService(new PadReplies(_pads), _ => _atTheComputer, _clock, _log).ServeOneApp(_listener, Soon));
@@ -221,7 +243,7 @@ public sealed class PadHidingTests : IDisposable
         {
             wasOn.Add(hiding!.IsOn);
             return "";
-        }, "missing.service");
+        }, "missing.service", RecordPath);
 
         hiding.SetCloakingEnabled(true);
         hiding.SetCloakingEnabled(false);
@@ -241,6 +263,56 @@ public sealed class PadHidingTests : IDisposable
 
         Assert.False(restored);
         Assert.True(hiding.IsOn);
+    }
+
+    // Stopping a stopped service does nothing, so only another run of it gives them back.
+    [Fact]
+    public void Hiding_WhenAControllerDidNotComeBack_RunsTheServiceOnceMore()
+    {
+        int lost = 0;
+        var hiding = NewHidingThatLeavesSome(failures: 1);
+        hiding.Lost += () => lost++;
+        hiding.SetCloakingEnabled(true);
+
+        bool restored = hiding.SetCloakingEnabled(false);
+
+        Assert.True(restored);
+        Assert.Equal(["start", "stop", "start", "stop"], _systemctl);
+        Assert.Equal(0, lost);
+    }
+
+    [Fact]
+    public void Hiding_WhenAControllerStaysAway_IsOffAndAsksToBeUndoneAgain()
+    {
+        int lost = 0;
+        var hiding = NewHidingThatLeavesSome(failures: 2);
+        hiding.Lost += () => lost++;
+        hiding.SetCloakingEnabled(true);
+
+        bool restored = hiding.SetCloakingEnabled(false);
+        bool on = hiding.IsOn;
+        bool restoredLater = hiding.SetCloakingEnabled(false);
+
+        Assert.Equal((false, false, true), (restored, on, restoredLater));
+        Assert.Equal(1, lost);
+        Assert.False(File.Exists(RecordPath));
+    }
+
+    [Fact]
+    public void Hiding_WhenItCannotStartAndLeavesAControllerAway_AsksToBeUndone()
+    {
+        int lost = 0;
+        var hiding = NewHiding();
+        hiding.Lost += () => lost++;
+        _systemctlFails = true;
+
+        hiding.SetCloakingEnabled(true);
+        int lostWithNothingLeft = lost;
+        File.WriteAllText(RecordPath, "");
+        bool hidden = hiding.SetCloakingEnabled(true);
+
+        Assert.False(hidden);
+        Assert.Equal((0, 1), (lostWithNothingLeft, lost));
     }
 
     [Fact]
