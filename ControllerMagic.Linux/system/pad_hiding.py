@@ -1,4 +1,3 @@
-#!/usr/bin/python3 -I
 """Hides every controller from the user's programs, or gives them back: the root part of controller-magic-pad.service.
 
     pad_hiding.py hide      before the pad reader starts

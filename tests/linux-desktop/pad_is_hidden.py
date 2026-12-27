@@ -106,6 +106,8 @@ def log_in() -> None:
                     "sleep", "infinity"], check=True)
     if not wait_for(lambda: f"ACTIVE_UID={pwd.getpwnam(USER).pw_uid}" in Path("/run/systemd/seats/seat0").read_text(encoding="utf-8")):
         raise RuntimeError(f"the login didn't become active: {run('loginctl').stdout}")
+    if not wait_for(Path(f"/run/user/{pwd.getpwnam(USER).pw_uid}/bus").exists):
+        raise RuntimeError("the user's own systemd didn't start")
 
 
 def start_app() -> None:
