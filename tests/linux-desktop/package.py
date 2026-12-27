@@ -39,11 +39,11 @@ def version() -> str:
     return number if status.strip() == "ii" else ""
 
 
-def writable_by_others() -> list[str]:
-    """Those of the package's files that somebody but root could change or that would run as root."""
+def writable_by_others(files_before: set[str]) -> list[str]:
+    """Those of the package's own files that somebody but root could change or that would run as root."""
     paths = subprocess.run(["dpkg", "-L", NAME], check=True, capture_output=True, text=True).stdout.splitlines()
     found = []
-    for path in paths:
+    for path in set(paths) - files_before - {"/."}:
         details = os.lstat(path)
         allowed = 0 if stat.S_ISLNK(details.st_mode) else details.st_mode & (stat.S_IWGRP | stat.S_IWOTH | stat.S_ISUID | stat.S_ISGID)
         if details.st_uid or details.st_gid or allowed:

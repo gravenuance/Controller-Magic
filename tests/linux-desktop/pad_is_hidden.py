@@ -96,6 +96,8 @@ def log_in() -> None:
 
 
 def start_app() -> None:
+    # One that has just ended can still be there for a moment.
+    wait_for(lambda: "not-found" in run("systemctl", f"--machine={USER}@.host", "--user", "show", "-p", "LoadState", APP_UNIT).stdout)
     # Until its last process ends, like the unit GNOME makes for a program that starts at login: Restart makes a new one.
     subprocess.run(["systemd-run", f"--machine={USER}@.host", "--user", "--quiet", "--collect", f"--unit={APP_UNIT}",
                     "-p", "ExitType=cgroup",
@@ -267,8 +269,8 @@ def check_leaving(pad: UsbDevice) -> None:
     wait_for(lambda: not app_processes())
 
 
-def check_installed() -> None:
-    check("only root can change what the package installed", not (writable := package.writable_by_others()), writable)
+def check_installed(files_before: set[str]) -> None:
+    check("only root can change what the package installed", not (writable := package.writable_by_others(files_before)), writable)
     check("no library is missing", not (missing := package.missing_libraries()), missing)
     entry = "/usr/share/applications/io.github.gravenuance.ControllerMagic.desktop"
     check("the entry in the app menu is valid", not (complaints := run("desktop-file-validate", entry).stdout), complaints)
@@ -335,7 +337,7 @@ def main() -> int:
     files_before = package.system_files()
     try:
         package.apt("install", str(DEB))
-        check_installed()
+        check_installed(files_before)
         allow_like_steam()
         log_in()
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)

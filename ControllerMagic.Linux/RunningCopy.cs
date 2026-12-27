@@ -8,7 +8,7 @@ internal static class RunningCopy
 {
     private const string Interface = "org.freedesktop.Application";
 
-    // False when there is no bus, or no copy on it that answers in time.
+    // False when there is no bus, no copy on it that answers in time, or none that can show a window.
     public static async Task<bool> TryOpenSettingsAsync(string? busAddress, TimeSpan patience)
     {
         if (busAddress is null)
@@ -51,9 +51,15 @@ internal static class RunningCopy
         {
             if (context.Request is { InterfaceAsString: Interface, MemberAsString: "Activate" })
             {
-                tryOpenSettings();
-                using var writer = context.CreateReplyWriter(null);
-                context.Reply(writer.CreateMessage());
+                if (tryOpenSettings())
+                {
+                    using var writer = context.CreateReplyWriter(null);
+                    context.Reply(writer.CreateMessage());
+                }
+                else
+                {
+                    context.ReplyError("org.freedesktop.DBus.Error.Failed", "There is no desktop here to open Settings on");
+                }
             }
 
             return ValueTask.CompletedTask;

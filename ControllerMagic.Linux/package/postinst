@@ -1,23 +1,25 @@
 #!/bin/sh
-# Runs as root once the files are in place, after a first install and after an update.
+# Runs as root once the files are in place, after a first install and after an update, and when an update or a
+# removal was called off.
 set -e
-[ "$1" = configure ] || exit 0
 
-systemd-sysusers controller-magic.conf
+# prerm had systemd refuse to start the service.
+rm -rf /run/systemd/system/controller-magic-pad.service.d
+
+[ "$1" != configure ] || systemd-sysusers controller-magic.conf
 
 # In a container or an image being built, the first start does the rest.
 [ -d /run/systemd/system ] || exit 0
-
 systemctl daemon-reload
+[ "$1" = configure ] || exit 0
 
 # The rule for /dev/uinput, without which the app can't start. Tolerated here, as the next start does it too.
 modprobe uinput || true
 udevadm control --reload || true
 udevadm trigger --settle /sys/class/misc/uinput || true
 
-# After an update: whoever runs the app still has the old one, and it can have started the reader halfway.
+# After an update, whoever runs the app still has the old one.
 if [ -n "$2" ]; then
-    systemctl stop controller-magic-pad.service || true
     find /proc/[0-9]* -maxdepth 1 -name exe -lname '/usr/lib/controller-magic/controller-magic*' -printf '%h\n' 2>/dev/null |
         while read -r process; do
             # What Restart in its tray menu does.

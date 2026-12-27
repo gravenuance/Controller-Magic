@@ -25,6 +25,8 @@ A `.deb`, put together by `ControllerMagic.Linux/package/build_deb.py` with `dpk
   nothing. The app starts at login from its own first start on, as on Windows.
 - **Updating** gives hidden controllers back with the old files, and afterwards sends every running copy
   the signal for Restart. Otherwise an old app would talk to a new reader.
+- **While files change, nobody can start the hiding service.** The app and its user may do so at any time,
+  so systemd refuses it for that long, through a drop-in in `/run`.
 - **Removing** ends the running copies, gives the controllers back, and takes the system user and its log
   along. What the app keeps in home folders stays, as a package may not touch those.
 - **Starting the app while it runs opens Settings**, through `org.freedesktop.Application.Activate` on the
@@ -38,4 +40,6 @@ A `.deb`, put together by `ControllerMagic.Linux/package/build_deb.py` with `dpk
 - The dependencies in `package/control` are written by hand. CI installs the package on a bare Ubuntu image
   and looks for what is missing (`package_is_complete.py`).
 - GNOME finds the extension at the next login only.
+- An update that brings another major version of .NET could end a running app instead of restarting it, as the
+  old process would load new libraries. It then starts at the next login.
 - .NET's security fixes reach users with our next release only, as on Windows.
