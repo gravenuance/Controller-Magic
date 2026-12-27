@@ -13,22 +13,34 @@ internal enum Request
     Stop,
 }
 
-// The tray icon and the Settings window. They live on the thread that starts them, which Run keeps
-// until Stop; ShowPaused and Stop can be called from any thread.
+// The tray icon, the Settings window, the keyboard wheel and the sound messages. They live on the thread
+// that starts them, which Run keeps until Stop; ShowPaused, Stop and the poller's events come from any thread.
 internal sealed class DesktopUi : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly TrayMenu _tray;
     private readonly Func<SettingsWindow> _createSettings;
+    private readonly ControllerPoller _poller;
+    private readonly IOverlayScreen _overlays;
     private SettingsWindow? _settingsWindow;
+    private KeyboardWheelWindow? _wheel;
+    private SoundToast? _soundToast;
 
     // Kept, as Xlib calls it for as long as the app runs.
     private static XIOErrorHandler? _onScreenLost;
 
-    internal DesktopUi(AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask)
+    internal DesktopUi(
+        AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask, IOverlayScreen overlays)
     {
+        _poller = poller;
+        _overlays = overlays;
         _createSettings = () => new SettingsWindow(new SettingsViewModel(settings, poller, autostart), settings);
         _tray = new TrayMenu(OpenSettings, ask);
+
+        poller.KeyboardModeChanged += OnKeyboardModeChanged;
+        poller.DaisywheelKeyTyped += OnDaisywheelKeyTyped;
+        poller.SoundOutputChanged += OnSoundOutputChanged;
+        poller.VolumeChanged += OnVolumeChanged;
     }
 
     // Null where there is no desktop to show anything on; the controller works without.
@@ -42,6 +54,7 @@ internal sealed class DesktopUi : IDisposable
             return null;
         }
 
+        X11OverlayScreen? overlays = null;
         try
         {
             Logger.Sink = new AvaloniaLog(log);
@@ -49,7 +62,7 @@ internal sealed class DesktopUi : IDisposable
                 .UseX11()
                 .UseSkia()
                 .UseHarfBuzz()
-                // One small window: loading the graphics driver costs far more than it saves.
+                // A few small windows: loading the graphics driver costs far more than it saves.
                 .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software], WmClass = "controller-magic" })
                 .SetupWithoutStarting();
             SaveWhenTheScreenIsLost(settings, log);
@@ -58,12 +71,19 @@ internal sealed class DesktopUi : IDisposable
                 reporter.ReportSurvivable(e.Exception);
                 e.Handled = true;
             };
-            return new DesktopUi(settings, poller, autostart, ask);
+            overlays = new X11OverlayScreen();
+            var ui = new DesktopUi(settings, poller, autostart, ask, overlays);
+            overlays = null;
+            return ui;
         }
         catch (Exception ex)
         {
             log.Error("Couldn't show the tray icon; the controller works without it", ex);
             return null;
+        }
+        finally
+        {
+            overlays?.Dispose();
         }
     }
 
@@ -73,10 +93,16 @@ internal sealed class DesktopUi : IDisposable
 
     public void Stop() => Dispatcher.UIThread.Post(() =>
     {
+        _poller.KeyboardModeChanged -= OnKeyboardModeChanged;
+        _poller.DaisywheelKeyTyped -= OnDaisywheelKeyTyped;
+        _poller.SoundOutputChanged -= OnSoundOutputChanged;
+        _poller.VolumeChanged -= OnVolumeChanged;
         try
         {
             // Saves what was changed last.
             _settingsWindow?.CloseForGood();
+            _wheel?.Close();
+            _soundToast?.Close();
         }
         finally
         {
@@ -92,7 +118,28 @@ internal sealed class DesktopUi : IDisposable
         }
     });
 
-    public void Dispose() => _stop.Dispose();
+    public void Dispose()
+    {
+        _overlays.Dispose();
+        _stop.Dispose();
+    }
+
+    private void OnKeyboardModeChanged(bool enabled) => Dispatcher.UIThread.Post(() =>
+    {
+        if (enabled)
+            (_wheel ??= new KeyboardWheelWindow(_overlays, () => OverlayFrame.Of(_poller), TimeProvider.System)).ShowWheel();
+        else
+            _wheel?.HideWheel();
+    });
+
+    private void OnDaisywheelKeyTyped(char letter) => Dispatcher.UIThread.Post(() => _wheel?.EchoKey(letter));
+
+    private void OnSoundOutputChanged(SoundOutput? output) => ShowMessage(SoundMessage.ForOutput(output));
+
+    private void OnVolumeChanged(VolumeLevel? level) => ShowMessage(SoundMessage.ForVolume(level));
+
+    private void ShowMessage(SoundMessage message) =>
+        Dispatcher.UIThread.Post(() => (_soundToast ??= new SoundToast(_overlays)).ShowMessage(message));
 
     // Xlib ends the app right after this, which it does when the X server crashes or ends before the app.
     private static void SaveWhenTheScreenIsLost(AppSettings settings, AppLog log)
@@ -114,6 +161,8 @@ internal sealed class DesktopUi : IDisposable
     private static extern nint XSetIOErrorHandler(XIOErrorHandler handler);
 
     internal SettingsWindow? SettingsWindow => _settingsWindow;
+
+    internal KeyboardWheelWindow? Wheel => _wheel;
 
     internal void OpenSettings() => (_settingsWindow ??= _createSettings()).ShowOrActivate();
 }

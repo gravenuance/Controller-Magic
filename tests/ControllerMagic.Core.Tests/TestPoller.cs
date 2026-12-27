@@ -6,8 +6,9 @@ internal static class TestPoller
     public static ControllerPoller Create(
         GamepadPassthroughController? passthrough = null, FakeDesktopInput? input = null,
         FakeForegroundWindow? foreground = null, Func<IPollPacer>? createPacer = null, bool showsKeyboardWheel = true,
-        FakeSoundOutputs? soundOutputs = null) =>
-        new(new PollerPlatform
+        FakeSoundOutputs? soundOutputs = null)
+    {
+        var poller = new ControllerPoller(new PollerPlatform
         {
             Input = input ?? new FakeDesktopInput(),
             Foreground = foreground ?? new FakeForegroundWindow(),
@@ -17,6 +18,9 @@ internal static class TestPoller
             PowerOff = new FakePowerOff(),
             Passthrough = passthrough ?? new PassthroughHarness { SettingOn = false }.Controller,
             CreatePacer = createPacer ?? (() => throw new InvalidOperationException("Only a test that starts the loop needs a pacer.")),
-            ShowsKeyboardWheel = showsKeyboardWheel,
         });
+        if (showsKeyboardWheel)
+            poller.KeyboardModeChanged += _ => { };
+        return poller;
+    }
 }

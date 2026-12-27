@@ -2,44 +2,10 @@ using System.Drawing.Drawing2D;
 
 namespace ControllerMagic;
 
-internal readonly record struct EchoFrame(double Opacity, double Scale);
-
-// Timing of the typed-letter echo: it stays readable at first, then fades and shrinks to half size.
-internal sealed class KeyEchoAnimation(TimeProvider clock)
-{
-    internal static readonly TimeSpan Duration = TimeSpan.FromSeconds(0.7);
-    internal const double EndScale = 0.5;
-
-    private long? _startedAt;
-
-    public void Start() => _startedAt = clock.GetTimestamp();
-
-    // Null once the echo has faded out, or before any letter was typed.
-    public EchoFrame? Current()
-    {
-        if (_startedAt is not { } started)
-            return null;
-
-        double t = clock.GetElapsedTime(started) / Duration;
-        if (t >= 1)
-        {
-            _startedAt = null;
-            return null;
-        }
-
-        double easeOut = 1 - (1 - t) * (1 - t);
-        return new EchoFrame(Opacity: 1 - t * t, Scale: 1 - (1 - EndScale) * easeOut);
-    }
-}
-
 // The letter just typed, faded as a whole window: the keyboard overlay's colour key can't show
 // partial transparency, so fading inside it would only darken the letter, not let the desktop through.
 internal sealed class KeyEchoForm : Form
 {
-    private const int EchoSize = 200;
-    private const float LetterEm = 120f;
-    private const float OutlineWidth = 8f;
-
     // Pure black is the colour key, so the outline is the nearest colour that still shows.
     private static readonly Color OutlineColor = Color.FromArgb(1, 1, 1);
 
@@ -51,7 +17,7 @@ internal sealed class KeyEchoForm : Form
     private readonly System.Windows.Forms.Timer _timer;
     private readonly FontFamily _fontFamily = new("Segoe UI");
     private readonly SolidBrush _fill = new(Palette.Accent);
-    private readonly Pen _outline = new(OutlineColor, OutlineWidth) { LineJoin = LineJoin.Round };
+    private readonly Pen _outline = new(OutlineColor, WheelLook.EchoOutline) { LineJoin = LineJoin.Round };
     private readonly StringFormat _centred = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
     // The letter's outline at full size, built once per echo; each frame only scales it.
     private GraphicsPath? _path;
@@ -68,7 +34,7 @@ internal sealed class KeyEchoForm : Form
         BackColor = Color.Black;
         TransparencyKey = Color.Black;
         DoubleBuffered = true;
-        Size = new Size(EchoSize, EchoSize);
+        Size = new Size(WheelLook.EchoSize, WheelLook.EchoSize);
 
         // Runs only while a letter is fading.
         _timer = new System.Windows.Forms.Timer { Interval = 16 };
@@ -92,7 +58,7 @@ internal sealed class KeyEchoForm : Form
     {
         _path?.Dispose();
         _path = new GraphicsPath();
-        _path.AddString(char.ToUpperInvariant(letter).ToString(), _fontFamily, (int)FontStyle.Bold, LetterEm, ClientRectangle, _centred);
+        _path.AddString(char.ToUpperInvariant(letter).ToString(), _fontFamily, (int)FontStyle.Bold, WheelLook.EchoLetterSize, ClientRectangle, _centred);
         Location = new Point(centre.X - Width / 2, centre.Y - Height / 2);
         _animation.Start();
 

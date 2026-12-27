@@ -1,3 +1,5 @@
+using System.Globalization;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 
@@ -21,12 +23,24 @@ internal static class Tokens
     public static readonly FontFamily UiFont = new("avares://controller-magic/Assets#Selawik");
     public static readonly FontFamily MonoFont = new("avares://controller-magic/Assets#Inconsolata SemiExpanded");
 
+    private static readonly Typeface Bold = new(UiFont, weight: FontWeight.Bold);
+
+    // How much lower Selawik's letters sit in their line than Segoe UI's, as a part of the font size.
+    private const double UiFontDrop = 1.0 / 30;
+
     // The Windows version's sizes, which are in points, at 96 pixels to 72 points.
     public const double UiFontSize = 9.5 * 96 / 72;
     public const double CaptionFontSize = 7.75 * 96 / 72;
     public const double MonoFontSize = 8.75 * 96 / 72;
     public const double ChipFontSize = 8.25 * 96 / 72;
     public const double FieldFontSize = 9.0 * 96 / 72;
+
+    // A single letter, and where to draw it to have it in the middle of that point as on Windows.
+    public static (FormattedText Text, Point Origin) BoldLetter(string letter, double size, IBrush brush, Point middle)
+    {
+        var text = new FormattedText(letter, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, size, brush);
+        return (text, middle - new Point(text.Width / 2, text.Height / 2 + size * UiFontDrop));
+    }
 
     public static Color WithAlpha(System.Drawing.Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
 
@@ -37,5 +51,5 @@ internal static class Tokens
         return new ImmutableSolidColorBrush(Color.FromRgb(Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B)));
     }
 
-    private static ImmutableSolidColorBrush Brush(System.Drawing.Color color) => new(WithAlpha(color, color.A));
+    public static ImmutableSolidColorBrush Brush(System.Drawing.Color color) => new(WithAlpha(color, color.A));
 }

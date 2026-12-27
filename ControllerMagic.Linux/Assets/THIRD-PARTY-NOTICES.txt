@@ -1,7 +1,7 @@
 The fonts and icons in this folder are the work of others, each under its own license, reproduced below.
 
 ================================================================================
-Selawik (selawk.ttf, selawksb.ttf)
+Selawik (selawk.ttf, selawkb.ttf, selawksb.ttf)
 https://github.com/microsoft/Selawik
 ================================================================================
 

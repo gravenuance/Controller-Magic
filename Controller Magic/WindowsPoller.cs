@@ -16,6 +16,5 @@ internal static class WindowsPoller
             action => Task.Run(action), DriverDependency.Detect,
             ResourceUsageMonitor.GetUserObjectCount, ResourceUsageMonitor.LogSnapshot),
         CreatePacer = () => new PollPacer(),
-        ShowsKeyboardWheel = true,
     });
 }
