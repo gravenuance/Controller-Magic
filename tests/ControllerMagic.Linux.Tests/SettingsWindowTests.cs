@@ -27,7 +27,7 @@ public sealed class SettingsWindowTests : IDisposable
 
     private string SettingsPath => Path.Combine(_dir, "settings.json");
 
-    private PadHiding Hiding(bool installed) => new(_ => "", installed ? _log.FilePath : Path.Combine(_dir, "missing"));
+    private PadHiding Hiding(bool installed) => new(_ => "", installed ? typeof(SettingsWindowTests).Assembly.Location : Path.Combine(_dir, "missing"));
 
     private string AutostartEntry => Path.Combine(_dir, "autostart", "controller-magic.desktop");
 

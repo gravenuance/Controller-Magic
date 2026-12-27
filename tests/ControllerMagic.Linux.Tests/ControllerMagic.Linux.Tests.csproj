@@ -8,8 +8,9 @@
 
   <ItemGroup>
     <Compile Include="..\ControllerMagic.Core.Tests\TestEnvironment.cs" Link="TestEnvironment.cs" />
-    <!-- They need dbus-daemon, and BluezBusTests busctl and python3-dbusmock too. -->
-    <Compile Remove="PrivateBus.cs;BluezBusTests.cs;ShellExtensionTests.cs" Condition="!$([MSBuild]::IsOSPlatform('Linux'))" />
+    <!-- They need dbus-daemon, and BluezBusTests busctl and python3-dbusmock too. PadHidingTests need sockets that
+         Windows lacks. -->
+    <Compile Remove="PrivateBus.cs;BluezBusTests.cs;PadHidingTests.cs;ShellExtensionTests.cs" Condition="!$([MSBuild]::IsOSPlatform('Linux'))" />
   </ItemGroup>
 
   <ItemGroup>
