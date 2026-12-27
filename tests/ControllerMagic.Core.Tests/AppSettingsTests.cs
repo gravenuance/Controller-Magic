@@ -286,6 +286,27 @@ public sealed class AppSettingsTests : IDisposable
         Assert.True(settings.HasInitializedStartup);
     }
 
+    // Otherwise this start would turn on what the user turned off in GNOME.
+    [Fact]
+    public void Load_NewerSchema_TreatsTheShellExtensionAsAlreadyTurnedOn()
+    {
+        WriteSettings($$"""{"SchemaVersion": {{AppSettings.CurrentSchemaVersion + 1}}}""");
+
+        Assert.True(CreateStore().Load().HasTurnedOnShellExtension);
+    }
+
+    [Fact]
+    public void Save_LeavesTheShellExtensionOutUntilItWasTurnedOn()
+    {
+        var settings = CreateStore().Load();
+        settings.Save();
+        Assert.DoesNotContain("ShellExtension", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
+
+        settings.HasTurnedOnShellExtension = true;
+        settings.Save();
+        Assert.True(CreateStore().Load().HasTurnedOnShellExtension);
+    }
+
     [Fact]
     public void Load_LegacyFile_MovesItToTheNewLocation()
     {
