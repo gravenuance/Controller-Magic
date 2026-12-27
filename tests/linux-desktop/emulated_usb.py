@@ -76,7 +76,7 @@ class UsbDevice:
     def hid(self) -> Path | None:
         """Its folder in sysfs once the kernel knows it."""
         found = Path("/sys/bus/hid/devices").glob(f"0003:{self.vendor:04X}:{self.product:04X}.*")
-        return next(iter(found), None)
+        return next(found, None)
 
     def nodes(self) -> list[Path]:
         """Its device files, once there is one of each kind the kernel makes for it."""

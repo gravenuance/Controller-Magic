@@ -9,7 +9,6 @@ Exits 0 when every check holds.
 
 import contextlib
 import json
-import os
 import pwd
 import shutil
 import subprocess
@@ -34,20 +33,16 @@ SESSION, APP_UNIT = "controller-magic-test-session", "controller-magic-test"
 DEVICE_NAME = "Controller Magic"
 # What Steam's package adds, which opens a PlayStation pad's hidraw node to its user.
 STEAM_RULE = Path("/run/udev/rules.d/60-controller-magic-test-steam.rules")
-# Prints a line per half second in which reports came, and why it ended.
+# Keeps the pad open and ends when it loses it.
 READER = """
-import os, sys, time
+import os, sys
 fd = os.open(sys.argv[1], os.O_RDONLY)
-last = 0
-while True:
-    try:
-        size = len(os.read(fd, 256))
-    except OSError as error:
-        sys.exit(print("cut off", flush=True))
-    if size == 0:
-        sys.exit(print("cut off", flush=True))
-    if time.monotonic() - last > 0.5:
-        last = time.monotonic(); print("report", flush=True)
+print("open", flush=True)
+try:
+    while os.read(fd, 256):
+        pass
+except OSError:
+    pass
 """
 failures = []
 
@@ -68,9 +63,12 @@ def wait_for(condition: Callable[[], object], seconds: float = 15) -> object:
     return None
 
 
+def as_user(user: str) -> list[str]:
+    return ["setpriv", "--reuid", user, "--regid", str(pwd.getpwnam(user).pw_gid), "--init-groups"]
+
+
 def run(*command: str, user: str | None = None) -> subprocess.CompletedProcess[str]:
-    as_user = ["setpriv", "--reuid", user, "--regid", str(pwd.getpwnam(user).pw_gid), "--init-groups"] if user else []
-    return subprocess.run([*as_user, *command], check=False, capture_output=True, text=True, cwd="/")
+    return subprocess.run([*(as_user(user) if user else []), *command], check=False, capture_output=True, text=True, cwd="/")
 
 
 def in_session(*command: str) -> subprocess.CompletedProcess[str]:
@@ -140,11 +138,9 @@ def is_closed(pad: UsbDevice) -> bool:
 
 def watch(pad: UsbDevice) -> list[subprocess.Popen[str]]:
     """Programs of the user that have the pad open already, one for each of its device files."""
-    command = ["setpriv", "--reuid", USER, "--regid", USER, "--init-groups", sys.executable, "-c", READER]
-    readers = [subprocess.Popen([*command, str(node)], stdout=subprocess.PIPE, text=True, cwd="/") for node in pad.nodes()]
-    for reader in readers:
-        # An event node stays silent until something changes.
-        os.set_blocking(reader.stdout.fileno(), False)
+    readers = [subprocess.Popen([*as_user(USER), sys.executable, "-c", READER, str(node)], stdout=subprocess.PIPE, text=True, cwd="/")
+               for node in pad.nodes()]
+    check("and have it open", readers and all(reader.stdout.readline() == "open\n" for reader in readers))
     return readers
 
 
@@ -188,12 +184,12 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     check("without the app, the user's programs can read the pad", wait_for(lambda: is_open(pad)), readable(pad.nodes()))
     check_who_may_start_it()
     readers = watch(pad)
-    keyboard_node = keyboard.hid()
+    keyboard_before = keyboard.hid()
 
     start_app()
     timed("with the app, they can't", lambda: is_closed(pad))
     check("those that had it open lose it", wait_for(lambda: all(reader.poll() is not None for reader in readers)))
-    check("a keyboard isn't touched", keyboard.hid() == keyboard_node)
+    check("a keyboard isn't touched", keyboard.hid() == keyboard_before)
     check("the app still reads it", wait_for(lambda: clicks(pad)))
 
     pad.unplug()

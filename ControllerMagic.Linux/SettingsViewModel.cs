@@ -69,8 +69,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
                 () => _settings.TaskbarAppsFollowCursor,
                 on => Change(s => s.TaskbarAppsFollowCursor = on)),
         ],
-        // Named after what HidHide does, as that is a Windows driver.
-        SettingsPage.GuideButton => [HidingRow("Hide from other apps", hiding)],
+        SettingsPage.GuideButton => [HidingRow(hiding)],
         SettingsPage.FullScreenApps =>
         [
             new ListRow("Keep receiving input from", () => _settings.WatchedProcessNames, items => Change(s => s.WatchedProcessNames = items)),
@@ -79,9 +78,14 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _ => [.. SliderDefinition.On(page).Select(slider => new SliderRow(slider, _settings))],
     };
 
-    private ToggleRow HidingRow(string name, IHidHide hiding) => hiding.IsInstalled
-        ? new ToggleRow(name, () => _settings.UseHidHide, on => Change(s => s.UseHidHide = on))
-        : new ToggleRow(name, "Needs the installed Controller Magic package.");
+    private ToggleRow HidingRow(IHidHide hiding)
+    {
+        // Named after what HidHide does, as that is a Windows driver.
+        const string Name = "Hide from other apps";
+        return hiding.IsInstalled
+            ? new ToggleRow(Name, () => _settings.UseHidHide, on => Change(s => s.UseHidHide = on))
+            : new ToggleRow(Name, "Needs the installed Controller Magic package.");
+    }
 }
 
 // One page; every page is built once and kept, and selecting one only toggles which is shown.

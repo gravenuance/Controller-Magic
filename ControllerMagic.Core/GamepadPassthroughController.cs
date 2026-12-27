@@ -201,7 +201,7 @@ internal sealed class GamepadPassthroughController
     internal static readonly TimeSpan CloakRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxCloakRetryDelay = TimeSpan.FromMinutes(1);
 
-    // Written by transitions, read by the poll thread; _cloakFailedAt is 0 when nothing failed.
+    // Written under _shutdownGate, read by the poll thread without it; _cloakFailedAt is 0 when nothing failed.
     private long _cloakFailedAt;
     private int _cloakFailures;
 
@@ -322,7 +322,7 @@ internal sealed class GamepadPassthroughController
         }
     }
 
-    // _cloaked changes only when HidHide took the change; a failure is retried, backing off from
+    // _cloaked changes when HidHide took the change, or in CloakLost; a failure is retried, backing off from
     // CloakRetryDelay.
     private void SetCloaked(bool cloaked)
     {
