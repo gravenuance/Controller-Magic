@@ -256,7 +256,7 @@ public sealed class SettingsWindowTests : IDisposable
     public Task Stopping_SavesWhatWasChangedLast() => HeadlessApp.Run(() =>
     {
         using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer());
-        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { });
+        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { }, new FakeOverlayScreen());
         ui.OpenSettings();
         var window = ui.SettingsWindow!;
         Show(window, (SettingsViewModel)window.DataContext!, SettingsPage.Mouse);

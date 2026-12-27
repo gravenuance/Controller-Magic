@@ -1,5 +1,5 @@
 """Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
-happens to the volume and sound output, and what its tray menu and Settings window do on a virtual screen.
+happens to the volume and sound output, and what its tray menu and windows do on a virtual screen.
 
 Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl, killall, Xvfb,
 xwininfo, dbus-daemon, python3-dbus and python3-gi. It changes the test user's home folder and udev's runtime rules, so
@@ -7,6 +7,7 @@ run it only in a throwaway system:
     python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
 Exits 0 when every check holds.
 """
+import ctypes
 import json
 import os
 import pwd
@@ -42,6 +43,8 @@ BUS = f"unix:path={RUNTIME}/bus"
 DESKTOP = {"DISPLAY": DISPLAY, "DBUS_SESSION_BUS_ADDRESS": BUS}
 WATCHER = "org.kde.StatusNotifierWatcher"
 WINDOW = "Controller Magic Settings"
+WHEEL = "Controller Magic keyboard"
+TOAST = "Controller Magic sound"
 AS_USER = ["setpriv", "--reuid", USER, "--regid", USER, "--init-groups"]
 WAIT = 10
 CLICK = [(e.BTN_LEFT, 1), (e.BTN_LEFT, 0)]
@@ -87,7 +90,7 @@ def start(desktop: bool = True) -> subprocess.Popen[str]:
 
 def busctl(*arguments: str) -> object:
     result = subprocess.run([*AS_USER, "busctl", f"--address={BUS}", "--json=short", "--", *arguments], env=ENVIRONMENT, cwd="/",
-                            capture_output=True, text=True)
+                            check=False, capture_output=True, text=True)
     return json.loads(result.stdout or "{}").get("data") if result.returncode == 0 else None
 
 
@@ -133,13 +136,53 @@ def click(label: str) -> None:
            str(menu_items()[label]), "clicked", "s", "", "0")
 
 
-def settings_window() -> str | None:
-    """The size and place of the Settings window while it is on the screen."""
-    seen = subprocess.run(["xwininfo", "-display", DISPLAY, "-name", WINDOW], capture_output=True, text=True).stdout
-    if "IsViewable" not in seen:
-        return None
-    values = dict(re.findall(r"(Absolute upper-left X|Absolute upper-left Y|Width|Height): +(-?[0-9]+)", seen))
-    return "{Width}x{Height}+{Absolute upper-left X}+{Absolute upper-left Y}".format(**values)
+def xwininfo(name: str) -> str:
+    return subprocess.run(["xwininfo", "-display", DISPLAY, "-name", name], check=False, capture_output=True, text=True).stdout
+
+
+def window_details(name: str) -> dict[str, str]:
+    """What xwininfo tells about the window while it is on the screen, or nothing."""
+    seen = xwininfo(name)
+    return dict(re.findall(r"^ +([^:\n]+): +(.+)$", seen, re.MULTILINE)) if "IsViewable" in seen else {}
+
+
+def window_place(name: str) -> str | None:
+    """The size and place of the window while it is on the screen."""
+    details = window_details(name)
+    return "{Width}x{Height}+{Absolute upper-left X}+{Absolute upper-left Y}".format(**details) if details else None
+
+
+class Screen:
+    """What xwininfo can't tell about a window: where it takes the mouse, its colours, and who has the keyboard."""
+
+    INPUT_SHAPE, ALL_PLANES, Z_PIXMAP = 2, ctypes.c_ulong(-1), 2
+
+    def __init__(self) -> None:
+        self.x11, self.xext = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXext.so.6")
+        self.x11.XOpenDisplay.restype = self.x11.XGetImage.restype = ctypes.c_void_p
+        self.x11.XGetPixel.restype = ctypes.c_ulong
+        self.xext.XShapeGetRectangles.restype = ctypes.c_void_p
+        self.display = ctypes.c_void_p(self.x11.XOpenDisplay(DISPLAY.encode()))
+
+    def window(self, name: str) -> ctypes.c_ulong:
+        return ctypes.c_ulong(int(re.search(r"Window id: (0x[0-9a-f]+)", xwininfo(name))[1], 16))
+
+    def takes_mouse(self, name: str) -> bool:
+        count, order = ctypes.c_int(-1), ctypes.c_int()
+        self.xext.XShapeGetRectangles(self.display, self.window(name), self.INPUT_SHAPE, ctypes.byref(count), ctypes.byref(order))
+        return count.value != 0
+
+    def colour(self, name: str, x: int, y: int) -> tuple[int, int, int]:
+        image = ctypes.c_void_p(
+            self.x11.XGetImage(self.display, self.window(name), x, y, 1, 1, self.ALL_PLANES, self.Z_PIXMAP))
+        pixel = self.x11.XGetPixel(image, 0, 0)
+        self.x11.XDestroyImage(image)
+        return pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF
+
+    def has_focus(self, name: str) -> bool:
+        focus, revert = ctypes.c_ulong(), ctypes.c_int()
+        self.x11.XGetInputFocus(self.display, ctypes.byref(focus), ctypes.byref(revert))
+        return focus.value == self.window(name).value
 
 
 def pactl(*arguments: str) -> str:
@@ -269,8 +312,28 @@ def check_input(pad: evdev.UInput, device: evdev.InputDevice) -> None:
           [(e.KEY_LEFTCTRL, 1), (e.BTN_LEFT, 1), (e.BTN_LEFT, 0), (e.KEY_LEFTCTRL, 0)])
 
 
+def check_floats(screen: Screen, name: str) -> None:
+    check("above other windows, whatever the desktop does", window_details(name).get("Override Redirect State") == "yes")
+    check("letting the mouse through", not screen.takes_mouse(name))
+    check("without taking the keyboard", not screen.has_focus(name))
+
+
+def check_wheel(pad: evdev.UInput, device: evdev.InputDevice, screen: Screen) -> None:
+    unlit, lit = (20, 22, 27), (200, 141, 53)
     press(pad, device, e.BTN_THUMBL)
-    check("the left stick's button leaves the mouse working", press(pad, device, e.BTN_SOUTH) == CLICK)
+    check("the left stick's button opens the wheel in the middle", becomes(lambda: window_place(WHEEL), "600x600+340+100"),
+          window_place(WHEEL))
+    check_floats(screen, WHEEL)
+    check("with its keys drawn", becomes(lambda: screen.colour(WHEEL, 288, 160), unlit), screen.colour(WHEEL, 288, 160))
+    set_pad(pad, e.EV_ABS, e.ABS_Y, -32768)
+    check("the stick lights the key it points at", becomes(lambda: screen.colour(WHEEL, 288, 160), lit),
+          screen.colour(WHEEL, 288, 160))
+    check("and A types it instead of clicking", press(pad, device, e.BTN_SOUTH) == [(e.KEY_E, 1), (e.KEY_E, 0)])
+    set_pad(pad, e.EV_ABS, e.ABS_Y, 0)
+    check("the key goes dark again", becomes(lambda: screen.colour(WHEEL, 288, 160), unlit), screen.colour(WHEEL, 288, 160))
+    press(pad, device, e.BTN_THUMBL)
+    check("the button closes the wheel", becomes(lambda: window_place(WHEEL), None))
+    check("and A clicks again", press(pad, device, e.BTN_SOUTH) == CLICK)
 
 
 def hold(pad: evdev.UInput, trigger: int, direction: int, seconds: float = 0.1) -> None:
@@ -284,10 +347,13 @@ def volumes(sink: str) -> list[int]:
     return [int(value) for value in re.findall(r": (\d+) /", pactl("get-sink-volume", sink))]
 
 
-def check_sound(pad: evdev.UInput) -> None:
+def check_sound(pad: evdev.UInput, screen: Screen) -> None:
     pactl("set-sink-volume", "desk", "32768", "16384")
     hold(pad, e.ABS_Z, -1)
     check("L2 and D-pad up turn the volume up", becomes(lambda: volumes("desk"), [36700, 18350]), volumes("desk"))
+    check("which shows at the bottom of the screen", becomes(lambda: window_place(TOAST), "694x76+293+692"), window_place(TOAST))
+    check_floats(screen, TOAST)
+    check("and goes away by itself", wait_for(lambda: window_place(TOAST) is None, 5) is True)
     hold(pad, e.ABS_Z, 1)
     check("and down again, keeping the balance", becomes(lambda: volumes("desk"), [32768, 16384]), volumes("desk"))
     hold(pad, e.ABS_Z, -1, 2.5)
@@ -300,6 +366,7 @@ def check_sound(pad: evdev.UInput) -> None:
     hold(pad, e.ABS_RZ, 1)
     check("R2 and D-pad down switch to the other output", becomes(default_output, "tv"))
     check("the log has its name", logged("switched sound output to 'TV é'"))
+    check("and the screen too", bool(wait_for(lambda: window_place(TOAST), 1)))
     hold(pad, e.ABS_RZ, -1)
     check("and up switches back", becomes(default_output, "desk"))
 
@@ -325,7 +392,7 @@ def check_pause(pad: evdev.UInput, device: evdev.InputDevice) -> None:
 
 def open_settings() -> None:
     click("Settings...")
-    if not wait_for(settings_window):
+    if not wait_for(lambda: window_place(WINDOW)):
         raise RuntimeError("the Settings window didn't open")
 
 
@@ -340,7 +407,8 @@ def check_tray(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("and a resume from outside shows in the menu", becomes(lambda: list(menu_items()), running), list(menu_items()))
     read(device, 0.5)
     click("Settings...")
-    check("Settings opens the window in the middle of the screen", becomes(settings_window, "660x360+310+220"), settings_window())
+    check("Settings opens the window in the middle of the screen", becomes(lambda: window_place(WINDOW), "660x360+310+220"),
+          window_place(WINDOW))
     check("while the pad keeps working", press(pad, device, e.BTN_SOUTH) == CLICK)
 
 
@@ -351,7 +419,7 @@ def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
     device = wait_for(find_device)
     check("and starts a new copy", bool(device))
     check("with a tray icon of its own", bool(wait_for(lambda: "Restart" in menu_items())))
-    check("and no window", settings_window() is None)
+    check("and no window", window_place(WINDOW) is None)
     if not device:
         return
     check("which the pad drives", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
@@ -360,7 +428,7 @@ def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
     os.kill(copy, signal.SIGTERM)
     check("ending it while it restarts", wait_for(lambda: not Path(f"/proc/{copy}").exists(), 5) is True)
     time.sleep(1)
-    check("leaves no new copy", subprocess.run(["pidof", APP.name], stdout=subprocess.DEVNULL).returncode == 1)
+    check("leaves no new copy", subprocess.run(["pidof", APP.name], check=False, stdout=subprocess.DEVNULL).returncode == 1)
 
 
 def check_exit() -> None:
@@ -452,7 +520,9 @@ def main() -> None:
     pad = plug()
     check_device(device)
     check_input(pad, device)
-    check_sound(pad)
+    screen_details = Screen()
+    check_wheel(pad, device, screen_details)
+    check_sound(pad, screen_details)
     check_pause(pad, device)
     check_tray(pad, device)
     settle(device)
@@ -473,6 +543,10 @@ def main() -> None:
 
     killed = start(desktop=False)
     check("it starts without a desktop too", bool(wait_for(find_device)) and logged("No desktop here"))
+    device = find_device()
+    check("where the pad works", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
+    press(pad, device, e.BTN_THUMBL)
+    check("and the left stick's button leaves it that way", press(pad, device, e.BTN_SOUTH) == CLICK)
     killed.kill()
     killed.wait()
     after_kill = start()

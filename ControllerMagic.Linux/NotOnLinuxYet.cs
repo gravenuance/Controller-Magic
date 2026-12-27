@@ -7,7 +7,7 @@ namespace ControllerMagic;
 internal static class NotOnLinuxYet
 {
     public const string Features =
-        "the keyboard wheel, the shortcuts for videos and streaming services, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
+        "the shortcuts for videos and streaming services, standing down for fullscreen games, moving windows to the cursor's screen, hiding the controller";
 }
 
 internal sealed class NoForegroundWindow : IForegroundWindow

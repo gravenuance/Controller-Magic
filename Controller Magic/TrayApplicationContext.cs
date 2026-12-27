@@ -140,8 +140,6 @@ namespace ControllerMagic
 
         private void OnKeyboardModeChanged(bool enabled)
         {
-            AppLog.Default.Info($"Keyboard mode {(enabled ? "enabled" : "disabled")}");
-
             long requestedAt = TimeProvider.System.GetTimestamp();
             if (_overlay.InvokeRequired)
             {
@@ -156,10 +154,10 @@ namespace ControllerMagic
         private void OnDaisywheelKeyTyped(char letter) => _overlay.BeginInvoke(() => _overlay.EchoKey(letter));
 
         private void OnSoundOutputChanged(SoundOutput? output) =>
-            _overlay.BeginInvoke(() => _soundToast.ShowMessage(output?.Name ?? "Couldn't switch sound output"));
+            _overlay.BeginInvoke(() => _soundToast.ShowMessage(SoundMessage.ForOutput(output)));
 
         private void OnVolumeChanged(VolumeLevel? level) =>
-            _overlay.BeginInvoke(() => _soundToast.ShowVolume(level));
+            _overlay.BeginInvoke(() => _soundToast.ShowMessage(SoundMessage.ForVolume(level)));
 
         private void OnPassthroughNotice(PassthroughNotice notice)
         {

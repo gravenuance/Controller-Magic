@@ -18,20 +18,15 @@
         // Keyed by the DPI it was measured at, which changes when the window moves monitors.
         private (float Dpi, SizeF Size)? _legendSize;
 
-        // One string per tile, built once instead of per tile per frame.
-        internal static readonly string[,,] TileLabels = BuildTileLabels();
-
         // BackColor/TransparencyKey below must stay pure black - that exact color is the chroma
         // key that makes the rest of the window invisible, so only these drawn tiles show up
         // floating over the desktop. Everything drawn onto it follows the amber instrument-panel
         // palette used everywhere else now, in place of the old neon lime.
         private readonly SolidBrush _textBrush = new(Palette.Ink);
-        private static readonly Color HotTile = Color.FromArgb(220, Palette.Accent);
-        private static readonly Color NormalTile = Color.FromArgb(190, Palette.Surface);
-        private readonly SolidBrush _tileBrush = new(NormalTile); // recoloured for each tile
-        private readonly Pen _pen = new(Palette.Accent, 1.5f);
-        private readonly Font _tileFont = new("Segoe UI", 16f, FontStyle.Bold);
-        private readonly Font _legendFont = new("Segoe UI", 12f, FontStyle.Regular);
+        private readonly SolidBrush _tileBrush = new(Palette.Surface); // recoloured for each tile
+        private readonly Pen _pen = new(Palette.Accent, WheelLook.TileOutline);
+        private readonly Font _tileFont = new("Segoe UI", WheelLook.TileFontSize, FontStyle.Bold);
+        private readonly Font _legendFont = new("Segoe UI", WheelLook.LegendFontSize, FontStyle.Regular);
         private readonly StringFormat _centerFormat = new()
         {
             Alignment = StringAlignment.Center,
@@ -57,7 +52,7 @@
             TransparencyKey = Color.Black;
 
             StartPosition = FormStartPosition.Manual;
-            Size = new Size(500, 500);
+            Size = new Size(WheelLook.WindowSize, WheelLook.WindowSize);
 
             DoubleBuffered = true;
 
@@ -204,6 +199,13 @@
             }
         }
 
+        // Windows would resize it for a screen with another scaling, but the wheel is drawn at fixed pixels.
+        protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize)
+        {
+            desiredSize = Size;
+            return true;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -216,7 +218,6 @@
                 return;
 
             _keyboardPaintCount++;
-            var layout = Daisywheel.Layout;
             int layer = frame.Layer;
 
             float cx = ClientSize.Width / 2f;
@@ -229,48 +230,31 @@
             {
                 for (int index = 0; index < WheelTiles.Slots; index++)
                 {
-                    var entry = layout[layer, sector, index];
-                    if (entry.Key == VirtualKey.None || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
+                    string? label = WheelLook.Label(layer, sector, index);
+                    if (label is null || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
                         continue;
 
                     var rect = WheelTiles.Bounds(sector, index, cx, cy);
-                    _tileBrush.Color = Blend(NormalTile, HotTile, _highlight.Level(sector, index));
+                    _tileBrush.Color = WheelLook.TileColour(_highlight.Level(sector, index));
                     g.FillEllipse(_tileBrush, rect);
                     g.DrawEllipse(_pen, rect);
 
-                    g.DrawString(TileLabels[layer, sector, index], _tileFont, _textBrush, rect, _centerFormat);
+                    g.DrawString(label, _tileFont, _textBrush, rect, _centerFormat);
                 }
             }
 
-            DrawLegend(g);
+            DrawLegend(g, cx, cy);
         }
 
-        private static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
-            (int)float.Lerp(from.A, to.A, amount),
-            (int)float.Lerp(from.R, to.R, amount),
-            (int)float.Lerp(from.G, to.G, amount),
-            (int)float.Lerp(from.B, to.B, amount));
-
-        private void DrawLegend(Graphics g)
+        private void DrawLegend(Graphics g, float cx, float cy)
         {
             if (_legendSize is not { } cached || cached.Dpi != g.DpiY)
                 _legendSize = cached = (g.DpiY, g.MeasureString(Legend, _legendFont));
 
-            float x = ClientSize.Width - cached.Size.Width - 20;
-            float y = ClientSize.Height - cached.Size.Height - 20;
+            float x = cx + WheelLook.LegendEdge - cached.Size.Width;
+            float y = cy + WheelLook.LegendEdge - cached.Size.Height;
 
             g.DrawString(Legend, _legendFont, _textBrush, x, y);
-        }
-
-        private static string[,,] BuildTileLabels()
-        {
-            var layout = Daisywheel.Layout;
-            var labels = new string[layout.GetLength(0), layout.GetLength(1), layout.GetLength(2)];
-            for (int layer = 0; layer < labels.GetLength(0); layer++)
-                for (int sector = 0; sector < labels.GetLength(1); sector++)
-                    for (int index = 0; index < labels.GetLength(2); index++)
-                        labels[layer, sector, index] = layout[layer, sector, index].Display.ToString();
-            return labels;
         }
 
         private const int WS_EX_TRANSPARENT = 0x00000020;

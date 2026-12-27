@@ -18,7 +18,6 @@
         private readonly SoundOutputCycler _soundOutputs;
         private readonly VolumeStepper _volume;
         private readonly Func<IPollPacer> _createPacer;
-        private readonly bool _showsKeyboardWheel;
 
         public ControllerPoller(PollerPlatform platform)
         {
@@ -30,7 +29,6 @@
             _soundOutputs = new SoundOutputCycler(platform.SoundOutputs);
             _volume = new VolumeStepper(platform.Volume);
             _createPacer = platform.CreatePacer;
-            _showsKeyboardWheel = platform.ShowsKeyboardWheel;
         }
 
         // Raised on a background thread with the output now in use, or null when switching failed.
@@ -338,8 +336,7 @@
         {
             if (_keyboardMode)
             {
-                _keyboardMode = false;
-                KeyboardModeChanged?.Invoke(false);
+                SetKeyboardMode(false);
             }
 
             _idlePowerOff.Reset();
@@ -572,7 +569,16 @@
             return axisValue > 0 ? delta : -delta;
         }
 
+        // Whoever listens shows the wheel. Without a listener there is no keyboard mode, as it would only
+        // be a mouse that stopped working.
         public event Action<bool>? KeyboardModeChanged;
+
+        private void SetKeyboardMode(bool enabled)
+        {
+            _keyboardMode = enabled;
+            AppLog.Default.Info($"Keyboard mode {(enabled ? "enabled" : "disabled")}");
+            KeyboardModeChanged?.Invoke(enabled);
+        }
 
         // Raised on the poll thread with the tile's character each time a wheel letter is typed.
         public event Action<char>? DaisywheelKeyTyped;
@@ -612,11 +618,8 @@
             bool LS_pressed = WasPressed(buttons, PadButtons.LeftThumb);
             bool RS_pressed = WasPressed(buttons, PadButtons.RightThumb);
 
-            if (LS_pressed && _showsKeyboardWheel)
-            {
-                _keyboardMode = !_keyboardMode;
-                KeyboardModeChanged?.Invoke(_keyboardMode);
-            }
+            if (LS_pressed && KeyboardModeChanged is not null)
+                SetKeyboardMode(!_keyboardMode);
 
             // Driven directly off current state (not edges) so the button can never get stuck
             // down if keyboard mode is toggled while A or the touchpad is still held.
