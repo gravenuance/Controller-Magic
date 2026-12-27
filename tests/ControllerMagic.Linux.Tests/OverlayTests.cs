@@ -72,6 +72,20 @@ public sealed class OverlayTests : IDisposable
     private static KeyEcho Echo(KeyboardWheelWindow wheel) => wheel.GetVisualDescendants().OfType<KeyEcho>().Single();
 
     [Fact]
+    public Task Wheel_ItsLegendCanBeReadOverAnything() => WithWheel(wheel =>
+    {
+        wheel.ShowWheel(screenName: null);
+        wheel.Background = Brushes.White;
+
+        var behindLegend = ColourAt(wheel, WheelLook.WindowSize / 2 + WheelLook.LegendEdge + 4, WheelLook.WindowSize / 2 + WheelLook.LegendEdge - 10);
+
+        // The background over white.
+        double clear = 1 - WheelLook.LegendBackground.A / 255.0;
+        byte Over(byte channel) => (byte)Math.Round(channel * (1 - clear) + 255 * clear);
+        AssertClose(Color.FromRgb(Over(Palette.Bg.R), Over(Palette.Bg.G), Over(Palette.Bg.B)), behindLegend);
+    });
+
+    [Fact]
     public Task Wheel_OpensInTheMiddleOfTheScreen_FloatingAndInFront() => WithWheel(wheel =>
     {
         Assert.Equal([(wheel, false)], _screen.Floated);

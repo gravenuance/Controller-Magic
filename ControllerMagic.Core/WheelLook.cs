@@ -10,6 +10,12 @@ internal static class WheelLook
     public const int LegendEdge = 230;
     public const float LegendFontSize = 12f;
 
+    // The legend's background: dark enough to read it over anything, with the desktop still showing through.
+    public const int LegendSidePadding = 10;
+    public const int LegendTopPadding = 6;
+    public const float LegendCorner = 10f;
+    public static readonly Color LegendBackground = Color.FromArgb(180, Palette.Bg);
+
     public const float TileFontSize = 16f;
     public const float TileOutline = 1.5f;
 
