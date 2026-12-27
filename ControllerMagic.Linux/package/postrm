@@ -13,3 +13,7 @@ fi
 systemctl daemon-reload || true
 udevadm control --reload || true
 udevadm trigger --settle /sys/class/misc/uinput || true
+# The access our rule gave stays otherwise. Another package's rule, such as Steam's, can still give it.
+if ! udevadm info /dev/uinput | grep -q '^E: CURRENT_TAGS=.*:uaccess:'; then
+    setfacl -b /dev/uinput || true
+fi
