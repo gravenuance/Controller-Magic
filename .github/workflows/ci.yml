@@ -62,6 +62,7 @@ jobs:
 
       - name: Build the Ubuntu package
         run: |
+          shellcheck ControllerMagic.Linux/package/{postinst,prerm,postrm}
           dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/app"
           mkdir "$RUNNER_TEMP/deb"
           echo "DEB=$(python3 ControllerMagic.Linux/package/build_deb.py "$RUNNER_TEMP/app" "$RUNNER_TEMP/deb")" >> "$GITHUB_ENV"
