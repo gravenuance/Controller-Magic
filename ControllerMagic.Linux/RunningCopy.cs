@@ -58,7 +58,7 @@ internal static class RunningCopy
                 }
                 else
                 {
-                    context.ReplyError("org.freedesktop.DBus.Error.Failed", "There is no desktop here to open Settings on");
+                    context.ReplyError("org.freedesktop.DBus.Error.Failed", "There is no window to open now");
                 }
             }
 

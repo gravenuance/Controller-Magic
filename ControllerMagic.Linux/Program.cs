@@ -99,6 +99,7 @@ internal static class Program
         var autostart = new Autostart(AppPaths.LinuxConfig(), Environment.ProcessPath!, log);
         autostart.Initialize(settings);
 
+        // Null without a desktop, and until the tray icon is there: a double click that starts the app doesn't open Settings.
         DesktopUi? ui = null;
         using var shell = new ShellExtension(DBusAddress.Session, log, () => ui?.TryShowSettings() ?? false);
         shell.Connect(settings);
