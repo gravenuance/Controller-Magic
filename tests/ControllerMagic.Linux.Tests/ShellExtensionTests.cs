@@ -16,7 +16,7 @@ public sealed class ShellExtensionTests : IDisposable
     private readonly AppSettings _settings;
     private readonly ShellExtension _extension;
     private int _settingsOpened;
-    private bool _hasDesktop = true;
+    private readonly TaskCompletionSource<bool> _hasDesktop = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public ShellExtensionTests()
     {
@@ -35,10 +35,11 @@ public sealed class ShellExtensionTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    private bool OpenSettings()
+    private async Task<bool> OpenSettings()
     {
-        _settingsOpened++;
-        return _hasDesktop;
+        bool opens = await _hasDesktop.Task.ConfigureAwait(false);
+        _settingsOpened += opens ? 1 : 0;
+        return opens;
     }
 
     // Without holding the test's own thread, which the stand-in answers on.
@@ -123,15 +124,20 @@ public sealed class ShellExtensionTests : IDisposable
         _extension.Connect(_settings);
         await AssertLogsAsync("this desktop isn't GNOME");
 
-        Assert.True(await RunningCopy.TryOpenSettingsAsync(_bus.Address, Patience));
+        // While that one is still starting.
+        var asked = RunningCopy.TryOpenSettingsAsync(_bus.Address, Patience);
+        await Task.WhenAny(asked, Task.Delay(100));
+        Assert.False(asked.IsCompleted);
+        _hasDesktop.SetResult(true);
 
+        Assert.True(await asked);
         Assert.Equal(1, _settingsOpened);
     }
 
     [Fact]
     public async Task SecondStart_HearsThatTheRunningCopyHasNoDesktop()
     {
-        _hasDesktop = false;
+        _hasDesktop.SetResult(false);
         _extension.Connect(_settings);
         await AssertLogsAsync("this desktop isn't GNOME");
 

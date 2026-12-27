@@ -99,22 +99,21 @@ internal static class Program
         var autostart = new Autostart(AppPaths.LinuxConfig(), Environment.ProcessPath!, log);
         autostart.Initialize(settings);
 
-        // Null without a desktop, and until the tray icon is there: a double click that starts the app doesn't open Settings.
-        DesktopUi? ui = null;
-        using var shell = new ShellExtension(DBusAddress.Session, log, () => ui?.TryShowSettings() ?? false);
+        // A second start can come before the windows are ready, and waits for them.
+        var started = new TaskCompletionSource<DesktopUi?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var shell = new ShellExtension(
+            DBusAddress.Session, log, async () => await started.Task.ConfigureAwait(false) is { } running && running.TryShowSettings());
         shell.Connect(settings);
         var hiding = new PadHiding();
         using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell, hiding);
         poller.Start();
-        ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
-        using (ui)
-        {
-            var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
+        using var ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
+        started.SetResult(ui);
+        var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
 
-            poller.Stop();
-            log.Info(end == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
-            return end;
-        }
+        poller.Stop();
+        log.Info(end == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
+        return end;
     }
 
     // The windows need the main thread, so the requests are taken on another.

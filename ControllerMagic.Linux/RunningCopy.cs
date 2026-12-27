@@ -41,17 +41,17 @@ internal static class RunningCopy
     }
 
     // The running copy's side.
-    internal sealed class Handler(Func<bool> tryOpenSettings) : IPathMethodHandler
+    internal sealed class Handler(Func<Task<bool>> tryOpenSettings) : IPathMethodHandler
     {
         public string Path => ShellExtension.ObjectPath;
 
         public bool HandlesChildPaths => false;
 
-        public ValueTask HandleMethodAsync(MethodContext context)
+        public async ValueTask HandleMethodAsync(MethodContext context)
         {
             if (context.Request is { InterfaceAsString: Interface, MemberAsString: "Activate" })
             {
-                if (tryOpenSettings())
+                if (await tryOpenSettings().ConfigureAwait(false))
                 {
                     using var writer = context.CreateReplyWriter(null);
                     context.Reply(writer.CreateMessage());
@@ -61,8 +61,6 @@ internal static class RunningCopy
                     context.ReplyError("org.freedesktop.DBus.Error.Failed", "There is no window to open now");
                 }
             }
-
-            return ValueTask.CompletedTask;
         }
     }
 }

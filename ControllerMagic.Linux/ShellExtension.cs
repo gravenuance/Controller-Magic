@@ -29,7 +29,7 @@ internal interface IShellExtension
 // Over the session bus. The extension looks out for the app's name there, and then tells it about each
 // change of the window in front; the rest it answers when asked. gnome-shell/ has the other end.
 // A second start of the app finds this one by the same name.
-internal sealed class ShellExtension(string? busAddress, AppLog log, Func<bool> tryOpenSettings) : IShellExtension, IDisposable
+internal sealed class ShellExtension(string? busAddress, AppLog log, Func<Task<bool>> tryOpenSettings) : IShellExtension, IDisposable
 {
     internal const string AppName = "io.github.gravenuance.ControllerMagic";
     internal const string ObjectPath = "/io/github/gravenuance/ControllerMagic";
