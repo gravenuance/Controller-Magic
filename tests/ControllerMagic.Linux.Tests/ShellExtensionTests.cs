@@ -33,26 +33,27 @@ public sealed class ShellExtensionTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    private void AssertLogs(string text)
+    // Without holding the test's own thread, which the stand-in answers on.
+    private async Task AssertLogsAsync(string text)
     {
         string written = "";
-        SpinWait.SpinUntil(
+        await Task.Run(() => SpinWait.SpinUntil(
             () =>
             {
                 _log.Flush();
                 written = File.Exists(_log.FilePath) ? File.ReadAllText(_log.FilePath) : "";
                 return written.Contains(text, StringComparison.Ordinal);
             },
-            Patience);
+            Patience)).ConfigureAwait(false);
         Assert.Contains(text, written, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnotherDesktop_IsLeftAlone()
+    public async Task AnotherDesktop_IsLeftAlone()
     {
         _extension.Connect(_settings);
 
-        AssertLogs("this desktop isn't GNOME");
+        await AssertLogsAsync("this desktop isn't GNOME");
         Assert.Null(_extension.Cursor());
         Assert.Empty(_extension.Windows());
         Assert.False(_settings.HasTurnedOnShellExtension);
@@ -66,7 +67,7 @@ public sealed class ShellExtensionTests : IDisposable
 
         _extension.Connect(_settings);
 
-        AssertLogs("log out and in once");
+        await AssertLogsAsync("log out and in once");
         Assert.Equal([ShellExtension.Uuid], shell.TurnedOn);
         Assert.False(_store.Load().HasTurnedOnShellExtension);
     }
@@ -77,7 +78,7 @@ public sealed class ShellExtensionTests : IDisposable
         using var shell = new FakeShell(_bus.Address, knowsExtension: true);
         await shell.StartAsync();
         _extension.Connect(_settings);
-        AssertLogs("turned on");
+        await AssertLogsAsync("turned on");
 
         var saved = _store.Load();
         Assert.True(saved.HasTurnedOnShellExtension);
@@ -86,7 +87,7 @@ public sealed class ShellExtensionTests : IDisposable
         next.Connect(saved);
         await shell.TellFocusAsync();
 
-        AssertLogs("connected");
+        await AssertLogsAsync("connected");
         Assert.Single(shell.TurnedOn);
     }
 
@@ -97,12 +98,12 @@ public sealed class ShellExtensionTests : IDisposable
         await shell.StartAsync();
         _extension.Connect(_settings);
         await shell.TellFocusAsync();
-        AssertLogs("connected");
+        await AssertLogsAsync("connected");
         Assert.Equal(new FocusedWindow(7, 70, true, 1, true, "é", "firefox"), _extension.Focus);
 
         Assert.Null(_extension.Cursor());
 
-        AssertLogs("no answer to Cursor");
+        await AssertLogsAsync("no answer to Cursor");
         // It may answer the next time.
         Assert.NotNull(_extension.Focus);
     }
@@ -116,7 +117,7 @@ public sealed class ShellExtensionTests : IDisposable
 
         _extension.Connect(_settings);
 
-        AssertLogs("another program has the name");
+        await AssertLogsAsync("another program has the name");
     }
 
     // Turns extensions on, and never answers what is asked of the extension itself.
