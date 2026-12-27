@@ -197,8 +197,11 @@ def check_dock(pad: UInput, device: InputDevice) -> None:
 
     window("other", "w.activate(global.get_current_time());")
     becomes_front("other")
-    menu = js("const menu = Main.panel.statusArea.quickSettings.menu; menu.open(); return menu.actor.get_transformed_position();")
-    point_at((int(menu[0]) + 40, int(menu[1]) + 60))
+    js("Main.panel.statusArea.quickSettings.menu.open();")
+    # It has no place until it is drawn.
+    x, y = wait_for(lambda: js("""const place = Main.panel.statusArea.quickSettings.menu.actor.get_transformed_position();
+                                  return place.every(Number.isFinite) ? place : null;"""))
+    point_at((int(x) + 40, int(y) + 60))
     pads.press(pad, device, e.BTN_SOUTH)
     js("Main.panel.closeQuickSettings();")
     window("docked", "w.activate(global.get_current_time());")
