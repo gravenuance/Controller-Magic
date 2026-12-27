@@ -16,17 +16,13 @@ import sys
 import time
 from pathlib import Path
 
-USER = sys.argv[1]
-INSTALLED = Path("/usr/lib/controller-magic/controller-magic")
-UUID = "controller-magic@gravenuance.github.io"
-
-# The other script takes the program and the user from here.
-sys.argv[1:] = [str(INSTALLED), USER]
+import package
 import pad_drives_desktop as pads
 from evdev import InputDevice, UInput
 from evdev import ecodes as e
-from pad_drives_desktop import becomes, check, logged, wait_for
+from pad_drives_desktop import USER, becomes, check, logged, wait_for
 
+UUID = "controller-magic@gravenuance.github.io"
 DESKTOP = {**pads.ENVIRONMENT, "DBUS_SESSION_BUS_ADDRESS": pads.BUS, "XDG_CURRENT_DESKTOP": "ubuntu:GNOME",
            "XDG_SESSION_TYPE": "wayland", "LIBGL_ALWAYS_SOFTWARE": "1"}
 SHELL_LOG = Path("/tmp/gnome-shell-test.log")
@@ -144,7 +140,7 @@ def start_gnome() -> list[subprocess.Popen[bytes]]:
     return [shell, bus]
 
 
-def start_app(program: Path = INSTALLED) -> subprocess.Popen[bytes]:
+def start_app(program: Path = package.PROGRAM) -> subprocess.Popen[bytes]:
     authority = wait_for(lambda: next(pads.RUNTIME.glob(".mutter-Xwaylandauth.*"), None))
     app = subprocess.Popen(["setsid", *pads.AS_USER, str(program)], cwd="/", stderr=subprocess.DEVNULL,
                            env={**DESKTOP, "DISPLAY": ":0", "XAUTHORITY": str(authority)})
@@ -248,7 +244,7 @@ def check_strangers() -> None:
 
 
 def check_impostor() -> None:
-    copy = Path(shutil.copytree(INSTALLED.parent, "/opt/another-app")) / INSTALLED.name
+    copy = Path(shutil.copytree(package.FOLDER, "/opt/another-app")) / package.NAME
     app = start_app(copy)
     check("nor does a program that calls itself Controller Magic",
           bool(wait_for(lambda: f"not answering {copy}" in SHELL_LOG.read_text(encoding="utf-8", errors="replace"))))
@@ -287,7 +283,7 @@ def check_app_icon() -> None:
     js(f"imports.gi.Shell.AppSystem.get_default().lookup_app('{INTERFACE}.desktop').activate();")
     check("a click on the app's icon opens Settings in front, under the app's own name",
           becomes(front, [pads.WINDOW, f"{INTERFACE}.desktop"]), front())
-    check("without a second copy", becomes(lambda: pads.copies(), [str(app.pid)]), pads.copies())
+    check("without a second copy", becomes(pads.copies, [str(app.pid)]), pads.copies())
     stop_app(app)
 
 

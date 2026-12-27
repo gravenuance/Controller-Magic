@@ -93,7 +93,7 @@ jobs:
         run: |
           sudo apt-get install -qy --no-install-recommends "$DEB"
           sudo useradd --create-home tester
-          sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py /usr/lib/controller-magic/controller-magic tester
+          sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py tester
 
       - name: Run the installed app and its extension in GNOME Shell
         run: |

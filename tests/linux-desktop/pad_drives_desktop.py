@@ -1,11 +1,10 @@
-"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
+"""Runs the installed Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
 happens to the volume and sound output, and what its tray menu and windows do on a virtual screen.
 
 Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl, killall, Xvfb,
 xwininfo, dbus-daemon, python3-dbus and python3-gi. It changes the test user's home folder and udev's runtime rules, so
-run it only in a throwaway system:
-    python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
-The path is /usr/lib/controller-magic/controller-magic for the installed package.
+run it only in a throwaway system, with the package installed:
+    python3 pad_drives_desktop.py <a normal user>
 Exits 0 when every check holds.
 """
 import ctypes
@@ -23,9 +22,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import evdev
+import package
 from evdev import ecodes as e
 
-APP, USER = Path(sys.argv[1]).resolve(), sys.argv[2]
+APP, USER = package.PROGRAM, sys.argv[1]
 HOME = Path(pwd.getpwnam(USER).pw_dir)
 PAD_NAME = "Microsoft X-Box 360 pad"
 DEVICE_NAME = "Controller Magic"

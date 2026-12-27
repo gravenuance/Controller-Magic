@@ -17,7 +17,8 @@ LINUX = PACKAGE.parent
 REPO = LINUX.parent
 APP_ID = "io.github.gravenuance.ControllerMagic"
 UUID = "controller-magic@gravenuance.github.io"
-PROGRAMS = {"usr/lib/controller-magic/controller-magic", "DEBIAN/postinst", "DEBIAN/prerm", "DEBIAN/postrm"}
+SCRIPTS = {PACKAGE / name: f"DEBIAN/{name}" for name in ("postinst", "prerm", "postrm")}
+PROGRAMS = {"usr/lib/controller-magic/controller-magic", *SCRIPTS.values()}
 
 
 def version() -> str:
@@ -53,9 +54,7 @@ def fill(root: Path, app: Path) -> None:
         LINUX / "system/50-controller-magic.rules": "usr/share/polkit-1/rules.d/50-controller-magic.rules",
         LINUX / "system/70-controller-magic-uinput.rules": "usr/lib/udev/rules.d/70-controller-magic-uinput.rules",
         PACKAGE / f"{APP_ID}.desktop": f"usr/share/applications/{APP_ID}.desktop",
-        PACKAGE / "postinst": "DEBIAN/postinst",
-        PACKAGE / "prerm": "DEBIAN/prerm",
-        PACKAGE / "postrm": "DEBIAN/postrm",
+        **SCRIPTS,
     }.items():
         (root / target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, root / target)
