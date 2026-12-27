@@ -265,7 +265,8 @@ def check_leaving(pad: UsbDevice) -> None:
     subprocess.run(["systemctl", "stop", SESSION], check=True)
     timed("when the user leaves the computer, the reader ends", lambda: not is_active())
     check("and nothing of it is left", wait_for(lambda: not RECORD.exists() and not RULE.exists()))
-    signal_app("TERM")
+    # Where the user's own systemd ends with the session, the app is gone already.
+    run("systemctl", f"--machine={USER}@.host", "--user", "stop", APP_UNIT)
     wait_for(lambda: not app_processes())
 
 

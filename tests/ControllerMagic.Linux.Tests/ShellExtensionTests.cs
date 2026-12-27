@@ -16,6 +16,7 @@ public sealed class ShellExtensionTests : IDisposable
     private readonly AppSettings _settings;
     private readonly ShellExtension _extension;
     private int _settingsOpened;
+    private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _hasDesktop = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public ShellExtensionTests()
@@ -37,6 +38,7 @@ public sealed class ShellExtensionTests : IDisposable
 
     private async Task<bool> OpenSettings()
     {
+        _asked.SetResult();
         bool opens = await _hasDesktop.Task.ConfigureAwait(false);
         _settingsOpened += opens ? 1 : 0;
         return opens;
@@ -126,11 +128,11 @@ public sealed class ShellExtensionTests : IDisposable
 
         // While that one is still starting.
         var asked = RunningCopy.TryOpenSettingsAsync(_bus.Address, Patience);
-        await Task.WhenAny(asked, Task.Delay(100));
+        await _asked.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
         Assert.False(asked.IsCompleted);
         _hasDesktop.SetResult(true);
 
-        Assert.True(await asked);
+        Assert.True(await asked.ConfigureAwait(true));
         Assert.Equal(1, _settingsOpened);
     }
 
