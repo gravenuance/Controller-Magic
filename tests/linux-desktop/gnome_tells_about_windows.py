@@ -2,7 +2,7 @@
 the app makes of the windows there: fullscreen ones, ones opened from the dock, and the screen the cursor is on.
 Then it opens Settings by starting the app again from its icon.
 
-Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 with Ubuntu's dock, xwayland
+Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 or 51 with Ubuntu's dock, xwayland
 and GTK 4 for Python. Install the package first, in a throwaway system:
     python3 gnome_tells_about_windows.py <a normal user>
 Exits 0 when every check holds.

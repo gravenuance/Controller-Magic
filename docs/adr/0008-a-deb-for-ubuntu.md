@@ -34,7 +34,7 @@ A `.deb`, put together by `ControllerMagic.Linux/package/build_deb.py` with `dpk
 - **One version for both apps**, in `Directory.Build.props`, and one tag releases them.
 
 ## Consequences
-- The package is made for Ubuntu 26.04 on x64. Other Debian-like systems may work and aren't tested.
+- The package is made for Ubuntu 26.04 and 26.10 on x64. Other Debian-like systems may work and aren't tested.
 - Nobody updates it automatically: each version is a download from GitHub. An apt repository would solve
   that, and needs a signing key that is looked after.
 - The dependencies in `package/control` are written by hand. CI installs the package on a bare Ubuntu image

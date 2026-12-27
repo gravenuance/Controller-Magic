@@ -75,10 +75,12 @@ jobs:
 
       - name: Install the package on a bare Ubuntu
         run: |
-          docker run --rm -v "$RUNNER_TEMP/deb:/deb:ro" -v "$PWD/tests/linux-desktop:/tests:ro" -e PYTHONDONTWRITEBYTECODE=1 ubuntu:26.04 sh -ec '
-            apt-get update -q
-            apt-get install -qy --no-install-recommends /deb/*.deb
-            python3 /tests/package_is_complete.py'
+          for release in 26.04 26.10; do
+            docker run --rm -v "$RUNNER_TEMP/deb:/deb:ro" -v "$PWD/tests/linux-desktop:/tests:ro" -e PYTHONDONTWRITEBYTECODE=1 "ubuntu:$release" sh -ec '
+              apt-get update -q
+              apt-get install -qy --no-install-recommends /deb/*.deb
+              python3 /tests/package_is_complete.py'
+          done
 
       # Installs the package and removes it again. The scripts clear or fill their user's folders, so each
       # gets a user of its own.

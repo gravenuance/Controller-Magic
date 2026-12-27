@@ -9,7 +9,7 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 ## [Unreleased]
 
 ### Added
-- A version for Ubuntu 26.04, as a `.deb` package. It looks and works like the Windows version; the README
+- A version for Ubuntu 26.04 and 26.10, as a `.deb` package. It looks and works like the Windows version; the README
   has how to install it and what differs.
 
 ### Fixed
