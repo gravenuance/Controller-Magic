@@ -41,7 +41,7 @@ internal static class RunningCopy
     }
 
     // The running copy's side.
-    internal sealed class Handler(Action openSettings) : IPathMethodHandler
+    internal sealed class Handler(Func<bool> tryOpenSettings) : IPathMethodHandler
     {
         public string Path => ShellExtension.ObjectPath;
 
@@ -51,7 +51,7 @@ internal static class RunningCopy
         {
             if (context.Request is { InterfaceAsString: Interface, MemberAsString: "Activate" })
             {
-                openSettings();
+                tryOpenSettings();
                 using var writer = context.CreateReplyWriter(null);
                 context.Reply(writer.CreateMessage());
             }

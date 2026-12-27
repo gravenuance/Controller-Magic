@@ -29,7 +29,7 @@ internal interface IShellExtension
 // Over the session bus. The extension looks out for the app's name there, and then tells it about each
 // change of the window in front; the rest it answers when asked. gnome-shell/ has the other end.
 // A second start of the app finds this one by the same name.
-internal sealed class ShellExtension(string? busAddress, AppLog log, Action openSettings) : IShellExtension, IDisposable
+internal sealed class ShellExtension(string? busAddress, AppLog log, Func<bool> tryOpenSettings) : IShellExtension, IDisposable
 {
     internal const string AppName = "io.github.gravenuance.ControllerMagic";
     internal const string ObjectPath = "/io/github/gravenuance/ControllerMagic";
@@ -64,7 +64,7 @@ internal sealed class ShellExtension(string? busAddress, AppLog log, Action open
                 Shell, ObjectPath, Interface, "Focus", ReadFocus, OnFocus,
                 ObserverFlags.EmitOnConnectionClosed | ObserverFlags.EmitOnConnectionFailed | ObserverFlags.EmitOnReaderFailed,
                 emitOnCapturedContext: false).ConfigureAwait(false);
-            bus.AddMethodHandler(new RunningCopy.Handler(openSettings));
+            bus.AddMethodHandler(new RunningCopy.Handler(tryOpenSettings));
             if (!await bus.TryRequestNameAsync(AppName, RequestNameOptions.None).ConfigureAwait(false))
                 log.Warning($"ShellExtension: another program has the name {AppName}, so the extension won't answer this one");
 

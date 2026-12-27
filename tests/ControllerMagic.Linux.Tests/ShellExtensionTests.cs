@@ -16,13 +16,14 @@ public sealed class ShellExtensionTests : IDisposable
     private readonly AppSettings _settings;
     private readonly ShellExtension _extension;
     private int _settingsOpened;
+    private bool _hasDesktop = true;
 
     public ShellExtensionTests()
     {
         _log = new AppLog(Path.Combine(_dir, "app.log"), TimeProvider.System);
         _store = new SettingsStore(Path.Combine(_dir, "settings.json"), legacyPath: null, TimeProvider.System, _log);
         _settings = _store.Load();
-        _extension = new ShellExtension(_bus.Address, _log, () => _settingsOpened++);
+        _extension = new ShellExtension(_bus.Address, _log, OpenSettings);
     }
 
     public void Dispose()
@@ -32,6 +33,12 @@ public sealed class ShellExtensionTests : IDisposable
         _bus.Dispose();
         _log.Flush();
         Directory.Delete(_dir, recursive: true);
+    }
+
+    private bool OpenSettings()
+    {
+        _settingsOpened++;
+        return _hasDesktop;
     }
 
     // Without holding the test's own thread, which the stand-in answers on.
@@ -84,7 +91,7 @@ public sealed class ShellExtensionTests : IDisposable
         var saved = _store.Load();
         Assert.True(saved.HasTurnedOnShellExtension);
         _extension.Dispose();
-        using var next = new ShellExtension(_bus.Address, _log, () => { });
+        using var next = new ShellExtension(_bus.Address, _log, OpenSettings);
         next.Connect(saved);
         await shell.TellFocusAsync();
 
@@ -119,6 +126,16 @@ public sealed class ShellExtensionTests : IDisposable
         Assert.True(await RunningCopy.TryOpenSettingsAsync(_bus.Address, Patience));
 
         Assert.Equal(1, _settingsOpened);
+    }
+
+    [Fact]
+    public async Task SecondStart_HearsThatTheRunningCopyHasNoDesktop()
+    {
+        _hasDesktop = false;
+        _extension.Connect(_settings);
+        await AssertLogsAsync("this desktop isn't GNOME");
+
+        Assert.False(await RunningCopy.TryOpenSettingsAsync(_bus.Address, Patience));
     }
 
     [Fact]

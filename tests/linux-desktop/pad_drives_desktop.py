@@ -560,6 +560,8 @@ def main() -> None:
     killed = start(desktop=False)
     check("it starts without a desktop too", bool(wait_for(find_device)) and logged("No desktop here"))
     device = find_device()
+    asked = start()
+    check("where a second start can't open Settings and says so", asked.wait(WAIT) == 0 and asked.stderr.read().count("\n") == 1)
     check("where the pad works", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
     press(pad, device, e.BTN_THUMBL)
     check("and the left stick's button leaves it that way", press(pad, device, e.BTN_SOUTH) == CLICK)

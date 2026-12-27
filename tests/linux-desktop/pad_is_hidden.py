@@ -274,6 +274,23 @@ def check_installed() -> None:
     check("the entry in the app menu is valid", not (complaints := run("desktop-file-validate", entry).stdout), complaints)
 
 
+def check_changing_files() -> None:
+    """What the package's scripts do around the time its files change, without changing them."""
+    def script(name: str, *arguments: str) -> None:
+        subprocess.run([f"/var/lib/dpkg/info/{package.NAME}.{name}", *arguments], check=True)
+
+    def user_starts() -> bool:
+        return in_session("systemctl", "--no-ask-password", "start", UNIT).returncode == 0
+
+    for change in ("upgrade", "remove"):
+        script("prerm", change, "99.0.0")
+        check(f"during an {change}, nobody can start the service" if change == "upgrade" else "nor during a removal",
+              not user_starts() and not is_active())
+        script("postinst", f"abort-{change}", "99.0.0")
+        check("called off, they can again", user_starts() and is_active())
+        subprocess.run(["systemctl", "stop", UNIT], check=True)
+
+
 def check_update(pad: UsbDevice) -> None:
     start_app()
     wait_for(lambda: is_closed(pad))
@@ -299,6 +316,19 @@ def check_removal(pad: UsbDevice, files_before: set[str]) -> None:
     check("nor the way to make a virtual mouse", not readable([Path("/dev/uinput")]))
 
 
+def check_removal_beside_steam() -> None:
+    STEAM_RULE.write_text('KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"\n', encoding="utf-8")
+    package.apt("install", str(DEB))
+    start_app()
+    wait_for(is_active)
+    # A copy that hangs.
+    signal_app("STOP")
+    package.apt("remove", package.NAME)
+    check("a copy that hangs doesn't outlive the package", not app_processes(), app_processes())
+    check("nor keep it from being removed", not package.has_service_user() and not is_active())
+    check("Steam keeps its way to make a virtual controller", readable([Path("/dev/uinput")]))
+
+
 def main() -> int:
     pad = UsbDevice(0x054C, 0x0CE6, "DualSense Wireless Controller", DUALSENSE, dualsense_report())
     keyboard = UsbDevice(0x1209, 0x0001, "Test Keyboard", KEYBOARD, bytes(8))
@@ -315,10 +345,12 @@ def main() -> int:
         keyboard.plug_in()
         wait_for(lambda: pad.nodes() and keyboard.nodes())
         check_hiding(pad, keyboard)
+        check_changing_files()
         check_update(pad)
         check_leaving(pad)
         log_in()
         check_removal(pad, files_before)
+        check_removal_beside_steam()
     finally:
         run("systemctl", f"--machine={USER}@.host", "--user", "stop", APP_UNIT)
         run("systemctl", "stop", UNIT, SESSION)

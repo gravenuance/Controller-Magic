@@ -33,7 +33,10 @@ def newer(package: Path) -> Path:
 
 
 def version() -> str:
-    return subprocess.run(["dpkg-query", "-W", "-f", "${Version}", NAME], check=True, capture_output=True, text=True).stdout
+    """Empty unless it is installed completely."""
+    status, _, number = subprocess.run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}|${Version}", NAME], check=False,
+                                       capture_output=True, text=True).stdout.partition("|")
+    return number if status.strip() == "ii" else ""
 
 
 def writable_by_others() -> list[str]:

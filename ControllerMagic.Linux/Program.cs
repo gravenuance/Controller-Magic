@@ -99,17 +99,21 @@ internal static class Program
         var autostart = new Autostart(AppPaths.LinuxConfig(), Environment.ProcessPath!, log);
         autostart.Initialize(settings);
 
-        using var shell = new ShellExtension(DBusAddress.Session, log, () => requests.Add(Request.OpenSettings));
+        DesktopUi? ui = null;
+        using var shell = new ShellExtension(DBusAddress.Session, log, () => ui?.TryShowSettings() ?? false);
         shell.Connect(settings);
         var hiding = new PadHiding();
         using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell, hiding);
         poller.Start();
-        using var ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
-        var end = ui is null ? Serve(requests, poller, null, log) : ServeBeside(ui, requests, poller, log);
+        ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
+        using (ui)
+        {
+            var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
 
-        poller.Stop();
-        log.Info(end == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
-        return end;
+            poller.Stop();
+            log.Info(end == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
+            return end;
+        }
     }
 
     // The windows need the main thread, so the requests are taken on another.
@@ -119,7 +123,7 @@ internal static class Program
         {
             try
             {
-                return Serve(requests, poller, ui, log);
+                return Serve(requests, poller, ui.ShowPaused, log);
             }
             finally
             {
@@ -131,27 +135,19 @@ internal static class Program
     }
 
     // Returns the request that ends the app.
-    private static Request Serve(BlockingCollection<Request> requests, ControllerPoller poller, DesktopUi? ui, AppLog log)
+    private static Request Serve(BlockingCollection<Request> requests, ControllerPoller poller, Action<bool> showPaused, AppLog log)
     {
-        while (true)
+        Request request;
+        while ((request = requests.Take()) == Request.TogglePause)
         {
-            var request = requests.Take();
-            switch (request)
-            {
-                case Request.OpenSettings:
-                    ui?.ShowSettings();
-                    break;
-                case Request.TogglePause:
-                    // Not saved: a restart always comes back running.
-                    bool paused = !poller.Paused;
-                    poller.Paused = paused;
-                    ui?.ShowPaused(paused);
-                    log.Info(paused ? "Paused" : "Resumed");
-                    break;
-                default:
-                    return request;
-            }
+            // Not saved: a restart always comes back running.
+            bool paused = !poller.Paused;
+            poller.Paused = paused;
+            showPaused(paused);
+            log.Info(paused ? "Paused" : "Resumed");
         }
+
+        return request;
     }
 
     private static bool TryRelaunch(AppLog log)
