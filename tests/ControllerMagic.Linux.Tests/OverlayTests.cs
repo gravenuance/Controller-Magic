@@ -234,10 +234,14 @@ public sealed class OverlayTests : IDisposable
         PressLeftStick(poller);
         Assert.False(wheel.IsVisible);
 
+        // Pressed while the app is already stopping.
         ui.Stop();
-        Dispatcher.UIThread.RunJobs();
         PressLeftStick(poller);
-        Assert.False(poller.KeyboardMode);
+        Assert.False(wheel.IsVisible);
+
+        // Nobody listens any more, so it stays as it was.
+        PressLeftStick(poller);
+        Assert.True(poller.KeyboardMode);
         log.Flush();
     });
 }

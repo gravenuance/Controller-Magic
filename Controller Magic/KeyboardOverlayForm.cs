@@ -199,6 +199,13 @@
             }
         }
 
+        // Windows would resize it for a screen with another scaling, but the wheel is drawn at fixed pixels.
+        protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize)
+        {
+            desiredSize = Size;
+            return true;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);

@@ -25,6 +25,7 @@ internal sealed class DesktopUi : IDisposable
     private SettingsWindow? _settingsWindow;
     private KeyboardWheelWindow? _wheel;
     private SoundToast? _soundToast;
+    private bool _stopped;
 
     // Kept, as Xlib calls it for as long as the app runs.
     private static XIOErrorHandler? _onScreenLost;
@@ -93,6 +94,7 @@ internal sealed class DesktopUi : IDisposable
 
     public void Stop() => Dispatcher.UIThread.Post(() =>
     {
+        _stopped = true;
         _poller.KeyboardModeChanged -= OnKeyboardModeChanged;
         _poller.DaisywheelKeyTyped -= OnDaisywheelKeyTyped;
         _poller.SoundOutputChanged -= OnSoundOutputChanged;
@@ -124,7 +126,14 @@ internal sealed class DesktopUi : IDisposable
         _stop.Dispose();
     }
 
-    private void OnKeyboardModeChanged(bool enabled) => Dispatcher.UIThread.Post(() =>
+    // Drops what comes in behind Stop, when the windows are closed.
+    private void PostUnlessStopped(Action action) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_stopped)
+            action();
+    });
+
+    private void OnKeyboardModeChanged(bool enabled) => PostUnlessStopped(() =>
     {
         if (enabled)
             (_wheel ??= new KeyboardWheelWindow(_overlays, () => OverlayFrame.Of(_poller), TimeProvider.System)).ShowWheel();
@@ -132,14 +141,14 @@ internal sealed class DesktopUi : IDisposable
             _wheel?.HideWheel();
     });
 
-    private void OnDaisywheelKeyTyped(char letter) => Dispatcher.UIThread.Post(() => _wheel?.EchoKey(letter));
+    private void OnDaisywheelKeyTyped(char letter) => PostUnlessStopped(() => _wheel?.EchoKey(letter));
 
     private void OnSoundOutputChanged(SoundOutput? output) => ShowMessage(SoundMessage.ForOutput(output));
 
     private void OnVolumeChanged(VolumeLevel? level) => ShowMessage(SoundMessage.ForVolume(level));
 
     private void ShowMessage(SoundMessage message) =>
-        Dispatcher.UIThread.Post(() => (_soundToast ??= new SoundToast(_overlays)).ShowMessage(message));
+        PostUnlessStopped(() => (_soundToast ??= new SoundToast(_overlays)).ShowMessage(message));
 
     // Xlib ends the app right after this, which it does when the X server crashes or ends before the app.
     private static void SaveWhenTheScreenIsLost(AppSettings settings, AppLog log)

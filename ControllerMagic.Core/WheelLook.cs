@@ -1,7 +1,7 @@
 namespace ControllerMagic;
 
 // How the keyboard wheel looks, shared by the Windows and Linux windows that draw it. Sizes are in
-// pixels at 100% scaling, font sizes in points.
+// pixels, which only the Linux window scales with the screen; font sizes are in points.
 internal static class WheelLook
 {
     public const int WindowSize = 600;
