@@ -9,8 +9,10 @@ docs/adr/0007-hiding-a-pad-on-linux.md has the design, docs/controller-stack.md 
 
 import grp
 import re
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -18,6 +20,10 @@ SYS = Path("/sys")
 GROUP = "controllermagic"
 # After the rules that grant access (60-steam-input, 70-*), before 73-seat-late, which acts on the uaccess tag.
 RULE_FILE = Path("/run/udev/rules.d/72-controller-magic-hide.rules")
+# Exists from before anything is hidden until all of it is back, and lists the devices with their drivers: one that
+# failed to reconnect has no device nodes to find it by.
+RECORD = Path("/run/controller-magic-hiding")
+BIND_ATTEMPTS = 3
 # The desktop reads a pad's touchpad as root, so no permission stops it from moving the cursor a second time.
 RULES = """\
 ACTION=="remove", GOTO="controller_magic_end"
@@ -76,9 +82,9 @@ def is_pad(node: Path) -> bool:
     if node.is_relative_to(SYS / "devices/virtual/input"):
         return False
     if hid := next((parent for parent in node.parents if HID_DEVICE.fullmatch(parent.name)), None):
+        # Alone, as a keyboard can claim a pad's buttons and must never be disconnected.
         usage = first_application((hid / "report_descriptor").read_bytes())
-        if usage in ((GENERIC_DESKTOP, JOYSTICK), (GENERIC_DESKTOP, GAMEPAD)):
-            return True
+        return usage in ((GENERIC_DESKTOP, JOYSTICK), (GENERIC_DESKTOP, GAMEPAD))
     keys = node / "device/capabilities/key"
     if not keys.is_file():
         return False
@@ -101,21 +107,37 @@ def driven_device(node: Path) -> Path | None:
     return next((parent for parent in node.parents if (parent / "driver").is_symlink()), None)
 
 
-def reconnect(device: Path) -> None:
+def tell_driver(driver: Path, action: str, device: Path) -> None:
+    (driver / action).write_text(device.name, encoding="ascii")
+
+
+def reconnect(device: Path, driver: Path) -> bool:
     """Has the kernel take the pad away and bring it back, which closes every open connection to it."""
-    driver = (device / "driver").resolve()
+    for attempt in range(BIND_ATTEMPTS):
+        try:
+            if (device / "driver").exists():
+                tell_driver(driver, "unbind", device)
+            tell_driver(driver, "bind", device)
+            return True
+        except OSError as error:
+            if not device.exists():
+                return True  # Unplugged.
+            print(f"{device.name} didn't reconnect: {error}", file=sys.stderr)
+            time.sleep(0.5 * (attempt + 1))
+    return (device / "driver").exists()
+
+
+def recorded_devices() -> dict[Path, Path]:
+    lines = RECORD.read_text(encoding="utf-8").splitlines() if RECORD.exists() else []
+    return {Path(device): Path(driver) for device, driver in (line.split("\t") for line in lines)}
+
+
+def udevadm(*arguments: str) -> None:
     try:
-        (driver / "unbind").write_text(device.name, encoding="ascii")
-        (driver / "bind").write_text(device.name, encoding="ascii")
-    except OSError as error:
-        print(f"{device.name} didn't reconnect: {error}", file=sys.stderr)
-
-
-def apply_rules() -> None:
-    subprocess.run(["/usr/bin/udevadm", "control", "--reload"], check=False, timeout=10)
-    for device in {device for node in pad_nodes() if (device := driven_device(node))}:
-        reconnect(device)
-    subprocess.run(["/usr/bin/udevadm", "settle", "--timeout=5"], check=False, timeout=10)
+        subprocess.run(["/usr/bin/udevadm", *arguments], check=False, timeout=6)
+    except subprocess.TimeoutExpired as error:
+        # What it should have done is checked afterwards.
+        print(error, file=sys.stderr)
 
 
 def device_file(node: Path) -> Path:
@@ -123,29 +145,48 @@ def device_file(node: Path) -> Path:
     return Path("/dev", next(line for line in properties if line.startswith("DEVNAME=")).removeprefix("DEVNAME="))
 
 
+def group_of(node: Path) -> int:
+    return device_file(node).stat().st_gid
+
+
+def apply_rules(hidden: bool, group: int) -> list[str]:
+    """Reconnects every controller under the current rules, and returns what isn't as it should be afterwards."""
+    udevadm("control", "--reload")
+    devices = recorded_devices() | {
+        device: (device / "driver").resolve() for node in pad_nodes() if (device := driven_device(node))
+    }
+    RECORD.write_text("".join(f"{device}\t{driver}\n" for device, driver in devices.items()), encoding="utf-8")
+    wrong = [device.name for device, driver in devices.items() if not reconnect(device, driver)]
+    udevadm("settle", "--timeout=5")
+    return wrong + [node.name for node in pad_nodes() if (group_of(node) == group) != hidden]
+
+
 def hide() -> None:
     group = grp.getgrnam(GROUP).gr_gid
+    RECORD.touch(mode=0o600)
     RULE_FILE.parent.mkdir(parents=True, exist_ok=True)
     RULE_FILE.write_text(RULES.format(script=Path(__file__).resolve(), group=GROUP), encoding="utf-8")
-    apply_rules()
     # The reader then doesn't start, and systemd has this script restore what was hidden.
-    if visible := [file for node in pad_nodes() if (file := device_file(node)).stat().st_gid != group]:
-        sys.exit(f"Still visible: {', '.join(map(str, visible))}")
+    if wrong := apply_rules(hidden=True, group=group):
+        sys.exit(f"Couldn't hide {', '.join(wrong)}")
 
 
 def restore() -> None:
-    # Also after a hide that failed halfway, but not a second time.
-    if RULE_FILE.exists():
-        RULE_FILE.unlink()
-        apply_rules()
+    if not RECORD.exists():
+        return
+    RULE_FILE.unlink(missing_ok=True)
+    # The record stays then, for the next run to repair.
+    if wrong := apply_rules(hidden=False, group=grp.getgrnam(GROUP).gr_gid):
+        sys.exit(f"Couldn't give back {', '.join(wrong)}")
+    RECORD.unlink()
 
 
 def main() -> int:
     match sys.argv[1:]:
-        case ["hide"]:
-            hide()
-        case ["restore"]:
-            restore()
+        case ["hide" | "restore" as action]:
+            # systemd stops the service also in the middle of this, and a pad must not stay without its driver.
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            hide() if action == "hide" else restore()
         case ["is-pad", path]:
             return 0 if is_pad(Path(path)) else 1
         case _:

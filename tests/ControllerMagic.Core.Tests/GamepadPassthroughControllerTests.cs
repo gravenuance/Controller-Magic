@@ -380,6 +380,63 @@ public class PassthroughTargetTests
         Assert.True(harness.HidHide.Cloaked);
     }
 
+    // What is left of a hiding that failed must not stay in place when nobody wants it any more.
+    [Fact]
+    public void CloakLost_WithTheSettingTurnedOff_IsStillUndone()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+
+        harness.Controller.CloakLost();
+        harness.SettingOn = false;
+        harness.TickWithPad();
+
+        Assert.False(harness.HidHide.Cloaked);
+    }
+
+    [Fact]
+    public void CloakLost_WhenUndoingFails_IsUndoneLater()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+        harness.HidHide.FailCloakChanges = 1;
+
+        harness.Controller.CloakLost();
+        harness.SettingOn = false;
+        harness.TickWithPad();
+        bool hiddenAfterFailure = harness.HidHide.Cloaked;
+        harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
+        harness.TickWithPad();
+
+        Assert.True(hiddenAfterFailure);
+        Assert.False(harness.HidHide.Cloaked);
+    }
+
+    // Each try reconnects the pad, so a hiding that never lasts must not be tried every second.
+    [Fact]
+    public void CloakLost_AgainAndAgain_WaitsLongerEachTime()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+        harness.Controller.CloakLost();
+        harness.TickWithPad();
+        harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
+        harness.TickWithPad();
+        bool hiddenAfterFirstLoss = harness.HidHide.Cloaked;
+
+        harness.Controller.CloakLost();
+        harness.TickWithPad();
+        harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
+        harness.TickWithPad();
+        bool hiddenTooSoon = harness.HidHide.Cloaked;
+        harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
+        harness.TickWithPad();
+
+        Assert.True(hiddenAfterFirstLoss);
+        Assert.False(hiddenTooSoon);
+        Assert.True(harness.HidHide.Cloaked);
+    }
+
     [Fact]
     public void Tick_HidingThatNeedsNoBlocking_NeverAsksToReconnect()
     {

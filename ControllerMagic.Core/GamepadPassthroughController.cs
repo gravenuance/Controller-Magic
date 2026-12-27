@@ -161,6 +161,13 @@ internal sealed class GamepadPassthroughController
 
     private void StartTransitionIfNeeded()
     {
+        if (_cloakLost)
+        {
+            if (!CloakRetryPending())
+                _transition = _runInBackground(UndoLostCloak);
+            return;
+        }
+
         var target = ComputeTarget(_settingOn(), _driversReady, _fullscreenSuspended, HasUnblockedConnection());
         var current = new PassthroughTarget(_cloaked, BlockConnections: false);
         if (target == current || (target.Hiding != current.Hiding && CloakRetryPending()))
@@ -322,7 +329,7 @@ internal sealed class GamepadPassthroughController
         }
     }
 
-    // _cloaked changes when HidHide took the change, or in CloakLost; a failure is retried, backing off from
+    // _cloaked changes when HidHide took the change, or when a lost one is undone; a failure is retried, backing off from
     // CloakRetryDelay.
     private void SetCloaked(bool cloaked)
     {
@@ -340,6 +347,7 @@ internal sealed class GamepadPassthroughController
             Volatile.Write(ref _cloakFailures, 0);
             Volatile.Write(ref _cloakFailedAt, 0);
             _cloaked = cloaked;
+            _cloakedAt = _clock.GetTimestamp();
         }
     }
 
@@ -349,15 +357,34 @@ internal sealed class GamepadPassthroughController
         Volatile.Write(ref _cloakFailedAt, _clock.GetTimestamp());
     }
 
-    // For a hiding that ended by itself; hidden again like after a failure, so not at once.
-    public void CloakLost()
+    // Set until the hiding that failed is undone.
+    private volatile bool _cloakLost;
+    // Both under _shutdownGate.
+    private long _cloakedAt;
+    private int _cloakLosses;
+    private static readonly TimeSpan LastingCloak = TimeSpan.FromMinutes(2);
+
+    // For a hiding that stopped working by itself: it is undone, as part of it may still be in place, and
+    // tried again like after a failure. Called on the poll thread.
+    public void CloakLost() => _cloakLost = true;
+
+    // Losses count up like failures, although each new try hides at first; otherwise a pad would reconnect
+    // every second.
+    private void UndoLostCloak()
     {
         lock (_shutdownGate)
         {
-            if (!_cloaked)
+            if (_shutDown)
                 return;
 
-            _cloaked = false;
+            if (_hidHide.SetCloakingEnabled(false))
+            {
+                _cloaked = false;
+                _cloakLost = false;
+                _cloakLosses = _clock.GetElapsedTime(_cloakedAt) >= LastingCloak ? 0 : _cloakLosses;
+                Volatile.Write(ref _cloakFailures, _cloakLosses++);
+            }
+
             RecordCloakFailure();
         }
     }

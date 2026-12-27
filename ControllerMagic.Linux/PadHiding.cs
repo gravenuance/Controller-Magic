@@ -6,8 +6,8 @@ internal sealed class PadHiding(Func<IReadOnlyList<string>, string> systemctl, s
 {
     private const string Unit = "controller-magic-pad.service";
 
-    // Longer than the unit's own limit, after which systemd gives up.
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(25);
+    // Longer than the unit's own limits for stopping and starting, after which systemd gives up.
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(65);
 
     private volatile bool _isOn;
 
@@ -16,7 +16,7 @@ internal sealed class PadHiding(Func<IReadOnlyList<string>, string> systemctl, s
     {
     }
 
-    // Raised on the poll thread when the service ended by itself.
+    // Raised on the poll thread when the service stopped answering; it may still run.
     public event Action? Lost;
 
     // Whether the service has the controllers.

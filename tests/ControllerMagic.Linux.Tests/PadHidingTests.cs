@@ -211,6 +211,24 @@ public sealed class PadHidingTests : IDisposable
             _systemctl);
     }
 
+    // Or the poll thread would take the reader's end for a failure.
+    [Fact]
+    public void Hiding_IsOffBeforeTheServiceStops()
+    {
+        PadHiding? hiding = null;
+        var wasOn = new List<bool>();
+        hiding = new PadHiding(_ =>
+        {
+            wasOn.Add(hiding!.IsOn);
+            return "";
+        }, "missing.service");
+
+        hiding.SetCloakingEnabled(true);
+        hiding.SetCloakingEnabled(false);
+
+        Assert.Equal([false, false], wasOn);
+    }
+
     // The service still has the controllers then, so they are still read from it.
     [Fact]
     public void Hiding_WhenItCannotStop_StaysOn()

@@ -119,12 +119,12 @@ Still to be seen on a real desktop: Steam and Proton games, and locking and unlo
 
 "Hide from other apps" runs `controller-magic-pad.service`; ADR 0007 has the design and its reasons. While it runs, only its own process can open a controller, and the app gets the controller's state from there. The parts are in `ControllerMagic.Linux/system`:
 
-- **`pad_hiding.py`** (root) writes a udev rule to `/run/udev/rules.d` that hands every controller's device files to the system group `controllermagic`. Then it unbinds each controller from its driver and binds it again. The kernel drops every open connection with that, so a program that was already reading loses the pad. Restoring deletes the rule and does the same. A reboot clears `/run`.
+- **`pad_hiding.py`** (root) writes a udev rule to `/run/udev/rules.d` that hands every controller's device files to the system group `controllermagic`. Then it unbinds each controller from its driver and binds it again. The kernel drops every open connection with that, so a program that was already reading loses the pad. Restoring deletes the rule and does the same. `/run/controller-magic-hiding` lists the controllers until all of them are back. A reboot clears `/run`.
 - **The rule asks the script** whether a device is a controller. The first application in its HID descriptor decides, since the raw node of a PlayStation pad can appear before its input devices. A device without a descriptor, such as an Xbox pad on USB, is judged by its buttons.
 - **The pad reader** is `controller-magic --read-pads`, run by systemd as the user `controllermagic`. No person may be in that group, or Steam would keep its access.
 - **`50-controller-magic.rules`** (polkit) lets the user at the computer start and stop the service.
 
-`tests/linux-desktop/pad_is_hidden.py` checks all of it with an emulated USB DualSense. Hiding took about 1 second there, and giving the pad back half a second.
+`tests/linux-desktop/pad_is_hidden.py` checks all of it with an emulated USB DualSense, in CI with the kernel's own PlayStation driver. Hiding took about 1 second there, and giving the pad back half a second.
 
 What to avoid. The first point wasn't tested, the rest come from tests:
 
@@ -140,5 +140,5 @@ InputPlumber was considered and rejected: it offers other programs a virtual pad
 
 - Whether Steam loses the pad, and the Guide button no longer opens Big Picture.
 - Whether hiding holds after locking the screen, switching users and sleep.
-- Bluetooth, and the kernel's `hid-playstation`, `hid-nintendo` and `xpad` drivers. WSL's kernel has none of them.
+- Bluetooth, and the kernel's `hid-nintendo` and `xpad` drivers.
 - Whether a game that is already in full screen copes with the pad reconnecting when it gets it back.

@@ -15,7 +15,7 @@ internal static class PadLink
     public const byte Version = 1;
 
     // The state and the list of controllers, whose names and paths are the only text.
-    public const int MaxReplySize = 32 * 1024;
+    public const int MaxReplySize = 128 * 1024;
 
     // How long either end waits for the other before it looks at what else is up.
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(1);

@@ -110,6 +110,7 @@ def log_in() -> None:
 
 def start_app() -> None:
     subprocess.run(["systemd-run", f"--machine={USER}@.host", "--user", "--quiet", "--collect", f"--unit={APP_UNIT}",
+                    "-E", f"XDG_CONFIG_HOME={HOME}/.config", "-E", f"XDG_CACHE_HOME={HOME}/.cache",
                     str(INSTALLED / "controller-magic")], check=True)
 
 
@@ -127,8 +128,8 @@ def readable(nodes: list[Path], user: str = USER) -> list[str]:
 
 
 def is_open(pad: UsbDevice) -> bool:
-    nodes = pad.nodes()
-    return bool(nodes) and len(readable(nodes)) == len(nodes)
+    """Whether a program can read it both ways. The kernel's PlayStation driver also makes nodes nobody but root can."""
+    return {name.rstrip("0123456789") for name in readable(pad.nodes())} == {"event", "hidraw"}
 
 
 def is_closed(pad: UsbDevice) -> bool:
@@ -139,7 +140,7 @@ def is_closed(pad: UsbDevice) -> bool:
 def watch(pad: UsbDevice) -> list[subprocess.Popen[str]]:
     """Programs of the user that have the pad open already, one for each of its device files."""
     readers = [subprocess.Popen([*as_user(USER), sys.executable, "-c", READER, str(node)], stdout=subprocess.PIPE, text=True, cwd="/")
-               for node in pad.nodes()]
+               for node in pad.nodes() if readable([node])]
     check("and have it open", readers and all(reader.stdout.readline() == "open\n" for reader in readers))
     return readers
 
@@ -177,6 +178,15 @@ def check_who_may_start_it() -> None:
           refused(in_session("systemd-run", "--no-ask-password", f"--unit={UNIT}", "true")))
     changed = in_session("systemctl", "--no-ask-password", "--runtime", "set-property", UNIT, "CPUWeight=1")
     check("the user can't change the service", changed.returncode != 0, changed.stderr.strip())
+    # As after a half-finished removal: then only the rule can refuse a unit of the user's own making.
+    installed = Path("/usr/lib/systemd/system", UNIT)
+    unit = installed.read_bytes()
+    installed.unlink()
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    made_up = in_session("systemd-run", "--no-ask-password", f"--unit={UNIT}", "true")
+    check("not even without the real service", refused(made_up), made_up.stderr.strip())
+    installed.write_bytes(unit)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
     check("the user can't start other services", in_session("systemctl", "--no-ask-password", "start", "fstrim.service").returncode != 0)
 
 
@@ -191,6 +201,8 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     check("those that had it open lose it", wait_for(lambda: all(reader.poll() is not None for reader in readers)))
     check("a keyboard isn't touched", keyboard.hid() == keyboard_before)
     check("the app still reads it", wait_for(lambda: clicks(pad)))
+    touchpads = [text for node in pad.nodes() if "ID_INPUT_TOUCHPAD=1" in (text := run("udevadm", "info", str(node)).stdout)]
+    check("the desktop leaves its touchpad alone", all("LIBINPUT_IGNORE_DEVICE=1" in text for text in touchpads), f"{len(touchpads)} touchpads")
 
     pad.unplug()
     wait_for(lambda: pad.hid() is None)
@@ -209,6 +221,11 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     timed("after a crash of the reader, it is hidden again", lambda: is_closed(pad))
     check("and read", wait_for(lambda: clicks(pad)))
 
+    subprocess.run(["systemctl", "kill", "--signal=STOP", UNIT], check=True)
+    timed("when the reader hangs, the app has it stopped", lambda: not is_active())
+    timed("and hides the pad again", lambda: is_closed(pad))
+    check("and reads it as before", wait_for(lambda: clicks(pad)))
+
     signal_app("KILL")
     timed("after a crash of the app, everybody can read it", lambda: is_open(pad) and not is_active())
 
@@ -217,11 +234,17 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
     signal_app("TERM")
     timed("when the app is closed, too", lambda: is_open(pad) and not is_active())
 
+    for delay in (0.05, 0.15, 0.25, 0.4):
+        subprocess.run(["systemctl", "start", "--no-block", UNIT], check=True)
+        time.sleep(delay)
+        subprocess.run(["systemctl", "stop", UNIT], check=True)
+        check(f"stopped {delay} s into hiding, the pad is still there", wait_for(lambda: is_open(pad)))
+
     start_app()
     wait_for(lambda: is_closed(pad))
     subprocess.run(["systemctl", "stop", SESSION], check=True)
     timed("when the user leaves the computer, the reader ends", lambda: not is_active())
-    check("and nothing of it is left", wait_for(lambda: not Path("/run/udev/rules.d/72-controller-magic-hide.rules").exists()))
+    check("and nothing of it is left", wait_for(lambda: not any(map(Path.exists, (Path("/run/udev/rules.d/72-controller-magic-hide.rules"), Path("/run/controller-magic-hiding"))))))
 
 
 def main() -> int:
