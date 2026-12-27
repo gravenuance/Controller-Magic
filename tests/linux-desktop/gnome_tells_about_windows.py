@@ -166,21 +166,23 @@ def enabled() -> bool:
     return UUID in run("gsettings", "get", "org.gnome.shell", "enabled-extensions")
 
 
-def check_fullscreen(pad: UInput, device: InputDevice) -> None:
-    def clicks() -> bool:
-        return pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK
+def works_again(pad: UInput, device: InputDevice) -> bool:
+    """After a full-screen window, where the app ignores a press that began before it took the pad back."""
+    return bool(wait_for(lambda: pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK))
 
+
+def check_fullscreen(pad: UInput, device: InputDevice) -> None:
     open_window("game")
-    check("the pad clicks in a window", clicks())
+    check("the pad clicks in a window", pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK)
     window("game", "w.make_fullscreen();")
     check("a fullscreen game gets the pad to itself", logged("suspended for fullscreen window of python3 (class test.game)"))
     check("so it doesn't click", pads.press(pad, device, e.BTN_SOUTH) == [])
     js("Main.overview.show();")
-    check("over the game, GNOME's overview gets the pad back", logged_times("input resumed", 1) and clicks())
+    check("over the game, GNOME's overview gets the pad back", logged_times("input resumed", 1) and works_again(pad, device))
     js("Main.overview.hide();")
     check("until it closes", logged_times("input suspended", 2))
     window("game", "w.unmake_fullscreen();")
-    check("and a game that leaves full screen gives it back", logged_times("input resumed", 2) and clicks())
+    check("and a game that leaves full screen gives it back", logged_times("input resumed", 2) and works_again(pad, device))
 
     video = open_window("video")
     check("B is Backspace in a window", pads.press(pad, device, e.BTN_EAST) == [(e.KEY_BACKSPACE, 1), (e.KEY_BACKSPACE, 0)])
@@ -260,8 +262,7 @@ def check_turning_off(pad: UInput) -> None:
     window("game", "w.make_fullscreen(); w.activate(global.get_current_time());")
     check("a fullscreen window in front at the start counts too", logged_times("input suspended", 4))
     run("gnome-extensions", "disable", UUID)
-    check("turned off, the pad works everywhere", logged_times("input resumed", 4)
-          and pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK)
+    check("turned off, the pad works everywhere", logged_times("input resumed", 4) and works_again(pad, device))
     pads.press(pad, device, e.BTN_THUMBL)
     check("and the wheel opens without it", logged("ShellExtension: gone for now"))
     stop_app(app)

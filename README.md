@@ -2,7 +2,8 @@
 
 If you know Controller Companion, you'll be familiar with what this does.
 It turns an Xbox, PlayStation, Nintendo (or any other SDL-recognized) controller into a mouse, keyboard, and media
-remote outside of fullscreen games — a background tray app, not a window you keep open.
+remote outside of fullscreen games — a background tray app, not a window you keep open. It runs on
+Windows and on Ubuntu 26.04.
 
 ![UI](/eg.png)
 
@@ -63,13 +64,55 @@ remote outside of fullscreen games — a background tray app, not a window you k
 Deadzones, sensitivity, the acceleration curve, ramp-up time, touchpad speed, the idle turn-off time, and both
 app/service lists are all adjustable from Settings.
 
+## On Ubuntu
+
+Download the `.deb` from the [latest release](https://github.com/gravenuance/Controller-Magic/releases/latest)
+and install it from the folder it is in:
+
+```
+sudo apt install ./controller-magic_*_amd64.deb
+```
+
+Log out and in once, so that GNOME finds the extension that comes with it. Then start Controller Magic
+from the app grid. From then on it starts at login, which you can turn off in Settings.
+
+Most of the above holds there too. What differs:
+
+- **Hide from other apps** takes the place of "Use HidHide". It needs no download, and also works for a
+  controller that was connected before.
+- **The GNOME extension** tells the app which window is in front, whether it is full screen, and which
+  screen the cursor is on. Without it, or on another desktop, the controller also moves the cursor
+  in full-screen games.
+- **Settings** opens from the tray icon, or by starting Controller Magic again while it runs. On a desktop
+  without a tray, `killall -USR1 controller-magic` pauses and resumes it, and `-USR2` restarts it.
+
+An update installs the same way, and a running copy restarts itself. `sudo apt remove controller-magic`
+removes it, except for what it keeps in your home folder.
+
+If something doesn't work, these logs say more:
+
+```
+less ~/.cache/ControllerMagic/app.log
+journalctl -b -u controller-magic-pad.service   # hiding
+```
+
 ## Where data lives
+
+On Windows:
 
 | What | Folder | Variable |
 |---|---|---|
 | Settings (`settings.json`) | `%LocalAppData%\ControllerMagic` | none |
 | Log (`app.log`) and downloaded drivers | `%LocalAppData%\ControllerMagic` | `CONTROLLERMAGIC_CACHE_DIR` |
 | Driver installers copied for the elevated install | `%ProgramData%\ControllerMagic\drivers` (admin-only, fixed on purpose) | none |
+
+On Ubuntu:
+
+| What | Folder | Variable |
+|---|---|---|
+| Settings (`settings.json`) | `~/.config/ControllerMagic` | `XDG_CONFIG_HOME` |
+| Log (`app.log`) | `~/.cache/ControllerMagic` | `XDG_CACHE_HOME`, `CONTROLLERMAGIC_CACHE_DIR` |
+| Start at login (`controller-magic.desktop`) | `~/.config/autostart` | `XDG_CONFIG_HOME` |
 
 Set `CONTROLLERMAGIC_CACHE_DIR` to an absolute path to move the log and the driver downloads; a
 relative path is ignored and logged. The folder is read when the app starts.
@@ -91,23 +134,29 @@ dotnet publish "Controller Magic/Controller Magic.csproj" -p:PublishProfile=win-
 The result lands in `Controller Magic/bin/Release/net11.0-windows/publish/win-x64/` and needs no
 .NET runtime installed on the machine it runs on.
 
-`ControllerMagic.Core` holds the code that doesn't depend on Windows, such as reading the controller
-and the settings. A Linux version is being built on it; there is none to download yet.
+`ControllerMagic.Core` holds the code both systems share, such as reading the controller and the settings,
+and `ControllerMagic.Linux` is the Ubuntu app. Its package is built on Ubuntu:
+
+```
+dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -o /tmp/app
+python3 ControllerMagic.Linux/package/build_deb.py /tmp/app .
+```
 
 ## Verifying a download
 
-Each GitHub Release ships the zip, the standalone exe and `SHA256SUMS.txt`, and both binaries carry
-signed build provenance tying them to the tagged workflow run:
+Each GitHub Release ships the zip, the standalone exe, the `.deb` and `SHA256SUMS.txt`. The first three
+carry signed build provenance tying them to the tagged workflow run:
 
 ```
 sha256sum -c --ignore-missing SHA256SUMS.txt
 gh attestation verify ControllerMagic-<tag>-win-x64.exe -R gravenuance/Controller-Magic
+gh attestation verify controller-magic_<version>_amd64.deb -R gravenuance/Controller-Magic
 ```
 
 ## Running
 
 Run the built (or published) executable directly — it has no window, just a tray icon. A second
-launch while it's already running quietly exits instead of opening twice.
+launch while it's already running quietly exits instead of opening twice; on Ubuntu it opens Settings.
 
 ## Testing
 
@@ -115,10 +164,17 @@ launch while it's already running quietly exits instead of opening twice.
 dotnet test "Controller Magic.slnx"
 ```
 
-On Linux, the Windows app and its tests don't build. The shared part and the Linux app, which is still
-being written, do:
+On Linux, the Windows app and its tests don't build. The shared part and the Linux app do:
 
 ```
 dotnet test --project tests/ControllerMagic.Core.Tests
 dotnet test --project tests/ControllerMagic.Linux.Tests  # needs the packages dbus and python3-dbusmock
 ```
+
+The scripts in `tests/linux-desktop` run the installed package on a virtual desktop, in GNOME Shell and with an
+emulated controller. They change the system they run on, so they are for throwaway ones, such as CI's.
+
+## License
+
+[MIT](LICENSE). The libraries, fonts and icons that come with the apps have their own; see the
+`THIRD-PARTY-NOTICES.txt` of each.

@@ -15,7 +15,6 @@ OTHERS_NOTES = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/systemd", "/var/cache
 
 
 def apt(*arguments: str) -> None:
-    """Without the network, which only a missing dependency would need."""
     subprocess.run(["apt-get", "-qy", "--no-install-recommends", "--allow-downgrades", *arguments], check=True, cwd="/",
                    env={"DEBIAN_FRONTEND": "noninteractive", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
 

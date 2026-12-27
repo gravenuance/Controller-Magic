@@ -51,7 +51,7 @@ jobs:
       - name: Install what the Linux tests need
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends acl dbus gir1.2-gtk-4.0 gnome-shell gnome-shell-ubuntu-extensions libice6 libsm6 libxcursor1 libxi6 libxrandr2 pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev python3-gi wireplumber x11-utils xvfb xwayland
+          sudo apt-get install -qy --no-install-recommends acl dbus desktop-file-utils gir1.2-gtk-4.0 gnome-shell gnome-shell-ubuntu-extensions libice6 libsm6 libxcursor1 libxi6 libxrandr2 pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev python3-gi wireplumber x11-utils xvfb xwayland
 
       # These also restore (locked, as CI=true) and build with warnings as errors.
       - name: Test the core (Release)
@@ -60,27 +60,42 @@ jobs:
       - name: Test the Linux app (Release)
         run: dotnet test --project tests/ControllerMagic.Linux.Tests -c Release
 
-      # Unlocked: naming a runtime adds that runtime's own section to the lock file.
-      - name: Publish the Linux app
-        run: dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/app"
-
-      # The scripts clear or fill their user's folders, so each gets a user of its own.
-      - name: Drive the app with a virtual pad on a virtual desktop
+      - name: Build the Ubuntu package
         run: |
-          sudo modprobe uinput
-          sudo useradd --create-home tester
-          sudo cp -r "$RUNNER_TEMP/app" /opt/controller-magic
-          sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py /opt/controller-magic/controller-magic tester
+          dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/app"
+          mkdir "$RUNNER_TEMP/deb"
+          echo "DEB=$(python3 ControllerMagic.Linux/package/build_deb.py "$RUNNER_TEMP/app" "$RUNNER_TEMP/deb")" >> "$GITHUB_ENV"
 
-      - name: Run the app and its extension in GNOME Shell
+      # To try a build on a real desktop before it is released.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ubuntu-package
+          path: ${{ env.DEB }}
+          retention-days: 7
+
+      - name: Install the package on a bare Ubuntu
         run: |
-          sudo useradd --create-home gnome-tester
-          sudo /usr/bin/python3 tests/linux-desktop/gnome_tells_about_windows.py "$RUNNER_TEMP/app" ControllerMagic.Linux/gnome-shell/* gnome-tester
+          docker run --rm -v "$RUNNER_TEMP/deb:/deb:ro" -v "$PWD/tests/linux-desktop:/tests:ro" -e PYTHONDONTWRITEBYTECODE=1 ubuntu:26.04 sh -ec '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends /deb/*.deb
+            python3 /tests/package_is_complete.py'
 
-      # Last, as it installs the app into the system.
-      - name: Hide an emulated USB pad from the user's programs
+      # Installs the package and removes it again. The scripts clear or fill their user's folders, so each
+      # gets a user of its own.
+      - name: Hide an emulated USB pad from the user's programs, then update and remove the package
         run: |
           /usr/bin/python3 -m unittest discover -s tests/linux-desktop
           sudo modprobe vhci-hcd || sudo apt-get install -qy "linux-modules-extra-$(uname -r)"
           sudo useradd --create-home hiding-tester
-          sudo /usr/bin/python3 tests/linux-desktop/pad_is_hidden.py "$RUNNER_TEMP/app" ControllerMagic.Linux/system hiding-tester
+          sudo /usr/bin/python3 tests/linux-desktop/pad_is_hidden.py "$DEB" hiding-tester
+
+      - name: Drive the installed app with a virtual pad on a virtual desktop
+        run: |
+          sudo apt-get install -qy --no-install-recommends "$DEB"
+          sudo useradd --create-home tester
+          sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py /usr/lib/controller-magic/controller-magic tester
+
+      - name: Run the installed app and its extension in GNOME Shell
+        run: |
+          sudo useradd --create-home gnome-tester
+          sudo /usr/bin/python3 tests/linux-desktop/gnome_tells_about_windows.py gnome-tester

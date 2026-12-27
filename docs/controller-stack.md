@@ -81,7 +81,7 @@ Wayland lets no program read or place the cursor, so the Linux app makes a virtu
 - **One device for both.** A Ctrl+click has to arrive in order, which two devices don't guarantee.
 - **The device has a Tab key it never uses.** udev only calls a device a keyboard when it has every key code from 1 (Esc) to 31 (S).
 - **A click's modifier is held 30 ms longer.** libinput, which most desktops read input through, reports the release of a click under 25 ms that much later, so Ctrl would be up first.
-- **The user needs write access to `/dev/uinput`,** which Ubuntu gives only to root. The installer has to arrange it.
+- **The user needs write access to `/dev/uinput`,** which Ubuntu gives only to root. The package's udev rule gives it to whoever is logged in at the computer (ADR 0008).
 
 Still to be seen on a real desktop: how the desktop's own pointer acceleration feels on top of the stick's curve. Windows avoids that by placing the cursor.
 
