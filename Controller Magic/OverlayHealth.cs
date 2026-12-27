@@ -11,7 +11,6 @@ internal enum OverlayProblem
     OffScreen = 1 << 4,
     Covered = 1 << 5,
     TimerStalled = 1 << 6,
-    Transparent = 1 << 7,
 }
 
 // Everything that decides whether the overlay's pixels can reach the screen - the app can't read
@@ -23,8 +22,7 @@ internal readonly record struct OverlaySnapshot(
     bool TopMost,
     bool OnScreen,
     bool Covered,
-    bool TimerTicking,
-    double Opacity);
+    bool TimerTicking);
 
 internal static class OverlayHealth
 {
@@ -38,7 +36,6 @@ internal static class OverlayHealth
         if (!s.OnScreen) problems |= OverlayProblem.OffScreen;
         if (s.Covered) problems |= OverlayProblem.Covered;
         if (!s.TimerTicking) problems |= OverlayProblem.TimerStalled;
-        if (s.Opacity < 1.0) problems |= OverlayProblem.Transparent;
         return problems;
     }
 }

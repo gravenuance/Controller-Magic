@@ -1,8 +1,7 @@
 ﻿namespace ControllerMagic
 {
-    internal sealed partial class KeyboardOverlayForm : Form
+    internal sealed class KeyboardOverlayForm : LayeredForm
     {
-
         private static readonly TimeSpan VerifyDelay = TimeSpan.FromMilliseconds(150);
         private static readonly TimeSpan TimerStallThreshold = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan UiStallThreshold = TimeSpan.FromMilliseconds(250);
@@ -10,33 +9,14 @@
         private readonly ControllerPoller _poller;
         private readonly TimeProvider _clock;
         private readonly System.Windows.Forms.Timer _timer;
-        private int _keyboardPaintCount;
         private long _lastTimerTickTimestamp;
         private readonly WheelHighlight _highlight;
         private readonly KeyEchoForm _keyEcho;
-        private const string Legend = "X = ⌫   Y = ␣   B = .";
-        // Keyed by the DPI it was measured at, which changes when the window moves monitors.
-        private (float Dpi, SizeF Size)? _legendSize;
+        private readonly WheelPainter _painter = new();
 
-        // BackColor/TransparencyKey below must stay pure black - that exact color is the chroma
-        // key that makes the rest of the window invisible, so only these drawn tiles show up
-        // floating over the desktop. Everything drawn onto it follows the amber instrument-panel
-        // palette used everywhere else now, in place of the old neon lime.
-        private readonly SolidBrush _textBrush = new(Palette.Ink);
-        private readonly SolidBrush _tileBrush = new(Palette.Surface); // recoloured for each tile
-        private readonly Pen _pen = new(Palette.Accent, WheelLook.TileOutline);
-        private readonly Font _tileFont = new("Segoe UI", WheelLook.TileFontSize, FontStyle.Bold);
-        private readonly Font _legendFont = new("Segoe UI", WheelLook.LegendFontSize, FontStyle.Regular);
-        private readonly StringFormat _centerFormat = new()
+        public KeyboardOverlayForm(ControllerPoller poller, TimeProvider clock) : base(WheelLook.WindowSize)
         {
-            Alignment = StringAlignment.Center,
-            LineAlignment = StringAlignment.Center
-        };
-
-        public KeyboardOverlayForm(ControllerPoller poller, TimeProvider clock)
-        {
-            InitializeComponent();
-
+            Text = "KeyboardOverlayForm";
             _poller = poller;
             _clock = clock;
             _highlight = new WheelHighlight(clock);
@@ -44,63 +24,41 @@
             // Owned, so it always sits above the wheel.
             _keyEcho = new KeyEchoForm(clock) { Owner = this };
 
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            TopMost = true;
-
-            BackColor = Color.Black;
-            TransparencyKey = Color.Black;
-
-            StartPosition = FormStartPosition.Manual;
-            Size = new Size(WheelLook.WindowSize, WheelLook.WindowSize);
-
-            DoubleBuffered = true;
-
             // Runs only while the keyboard is shown, to follow the selection and its fades.
             _timer = new System.Windows.Forms.Timer { Interval = 16 }; // ~60 FPS
             _timer.Tick += (_, __) =>
             {
                 _lastTimerTickTimestamp = _clock.GetTimestamp();
-                RequestRepaintIfChanged();
+                RedrawIfChanged();
             };
         }
 
-        // Painting draws what _highlight held at the last tick, not the poller's live state: the poll
-        // thread can move on before WM_PAINT arrives, and a partial repaint of a newer frame would
-        // leave the rest stale.
-        private void RequestRepaintIfChanged()
+        private void RedrawIfChanged()
         {
-            var dirty = _highlight.Advance(OverlayFrame.Of(_poller), ClientSize.Width / 2f, ClientSize.Height / 2f);
-            if (dirty is null)
-            {
-                Invalidate();
-                return;
-            }
-
-            foreach (var area in dirty)
-                Invalidate(area);
+            var changed = _highlight.Advance(OverlayFrame.Of(_poller), WheelLook.WindowSize / 2f, WheelLook.WindowSize / 2f);
+            if (changed is not { Count: 0 })
+                Redraw(changed);
         }
 
-        // The overlay must never take focus - keys it types have to land in the app underneath.
-        protected override bool ShowWithoutActivation => true;
+        // Everything for null. False when Windows wouldn't show it.
+        private bool Redraw(IReadOnlyList<Rectangle>? areas = null)
+        {
+            _painter.Draw(Canvas, _highlight, areas);
+            return Present();
+        }
 
         // Each open is a fresh show, which also puts the window back on top of every other
-        // always-on-top window. Opacity 0 until the next message-loop pass hides DWM's white
-        // placeholder frame for a newly shown window (confirmed by screen capture on 2026-09-05)
-        // and any stale frame from the previous open.
+        // always-on-top window. Drawn first, so nothing of the previous open is seen.
         public void ShowKeyboard()
         {
-            Opacity = 0;
+            _highlight.Reset(OverlayFrame.Of(_poller));
+            Redraw();
             if (!Visible)
                 Show();
             OverlayWindowProbe.BringToTopmost(Handle);
 
             _lastTimerTickTimestamp = _clock.GetTimestamp();
             _timer.Start();
-            _highlight.Reset(OverlayFrame.Of(_poller));
-            Invalidate();
-            Update();
-            BeginInvoke(() => Opacity = 1);
         }
 
         public void HideKeyboard()
@@ -150,14 +108,13 @@
         // Null when keyboard mode closed during the wait, since there's nothing left to judge.
         private async Task<OverlayProblem?> CheckAfterFramesAsync()
         {
-            int paintsBefore = _keyboardPaintCount;
-            Invalidate();
+            bool painted = Redraw();
             await Task.Delay(VerifyDelay, _clock).ConfigureAwait(true);
             if (!_poller.KeyboardMode)
                 return null;
 
             bool timerTicking = _clock.GetElapsedTime(_lastTimerTickTimestamp) < TimerStallThreshold;
-            var snapshot = OverlayWindowProbe.Capture(this, painted: _keyboardPaintCount != paintsBefore, timerTicking);
+            var snapshot = OverlayWindowProbe.Capture(this, painted, timerTicking);
             var problems = OverlayHealth.Evaluate(snapshot);
             if (problems != OverlayProblem.None)
                 AppLog.Default.Info($"KeyboardOverlay: {snapshot}, bounds {Bounds}");
@@ -172,9 +129,6 @@
                 _timer.Start();
             }
 
-            if (problems.HasFlag(OverlayProblem.Transparent))
-                Opacity = 1;
-
             // Re-showing makes the shell re-evaluate a window it hid or cloaked behind our back.
             if (problems.HasFlag(OverlayProblem.Hidden) || problems.HasFlag(OverlayProblem.Cloaked))
             {
@@ -183,20 +137,7 @@
             }
 
             OverlayWindowProbe.BringToTopmost(Handle);
-            Invalidate();
-            Update();
-        }
-
-        // Click-through and never activated - independent of the layered/opacity machinery, so
-        // baking it into CreateParams from the start doesn't disturb the colour-key setup.
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                var cp = base.CreateParams;
-                cp.ExStyle |= WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
-                return cp;
-            }
+            Redraw();
         }
 
         // Windows would resize it for a screen with another scaling, but the wheel is drawn at fixed pixels.
@@ -206,58 +147,16 @@
             return true;
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Dispose(bool disposing)
         {
-            base.OnPaint(e);
-
-            var g = e.Graphics;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-            var frame = _highlight.Frame;
-            if (!frame.KeyboardMode)
-                return;
-
-            _keyboardPaintCount++;
-            int layer = frame.Layer;
-
-            float cx = ClientSize.Width / 2f;
-            float cy = ClientSize.Height / 2f;
-
-            // Tiles outside the invalidated area are already on screen.
-            var dirty = e.ClipRectangle;
-
-            for (int sector = 0; sector < WheelTiles.Sectors; sector++)
+            if (disposing)
             {
-                for (int index = 0; index < WheelTiles.Slots; index++)
-                {
-                    string? label = WheelLook.Label(layer, sector, index);
-                    if (label is null || !dirty.IntersectsWith(WheelTiles.PaintArea(sector, index, cx, cy)))
-                        continue;
-
-                    var rect = WheelTiles.Bounds(sector, index, cx, cy);
-                    _tileBrush.Color = WheelLook.TileColour(_highlight.Level(sector, index));
-                    g.FillEllipse(_tileBrush, rect);
-                    g.DrawEllipse(_pen, rect);
-
-                    g.DrawString(label, _tileFont, _textBrush, rect, _centerFormat);
-                }
+                _timer.Dispose();
+                _keyEcho.Dispose();
+                _painter.Dispose();
             }
 
-            DrawLegend(g, cx, cy);
+            base.Dispose(disposing);
         }
-
-        private void DrawLegend(Graphics g, float cx, float cy)
-        {
-            if (_legendSize is not { } cached || cached.Dpi != g.DpiY)
-                _legendSize = cached = (g.DpiY, g.MeasureString(Legend, _legendFont));
-
-            float x = cx + WheelLook.LegendEdge - cached.Size.Width;
-            float y = cy + WheelLook.LegendEdge - cached.Size.Height;
-
-            g.DrawString(Legend, _legendFont, _textBrush, x, y);
-        }
-
-        private const int WS_EX_TRANSPARENT = 0x00000020;
-        private const int WS_EX_NOACTIVATE = 0x08000000;
     }
 }

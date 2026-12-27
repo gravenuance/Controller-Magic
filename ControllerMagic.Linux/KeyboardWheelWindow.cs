@@ -85,7 +85,7 @@ internal sealed class KeyboardWheelWindow : OverlayWindow
     }
 
     // The Windows version's text at the same place, with icons for the letters that not every font has.
-    private static StackPanel CreateLegend()
+    private static Border CreateLegend()
     {
         static TextBlock Text(string text) => new() { Text = text, FontSize = LegendFontSize, VerticalAlignment = VerticalAlignment.Center };
         static Icon Symbol(string name, double size, double top) => new()
@@ -93,13 +93,21 @@ internal sealed class KeyboardWheelWindow : OverlayWindow
             Data = ControllerMagic.Icon.Find(name), Width = size, Height = size, Margin = new Thickness(0, top, 0, 0), VerticalAlignment = VerticalAlignment.Center,
         };
 
-        return new StackPanel
+        // Windows measures its text with some room at both ends.
+        const double textRoom = 7;
+        return new Border
         {
-            Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, Middle - WheelLook.LegendEdge + 7, Middle - WheelLook.LegendEdge - 1),
-            Children = { Text("X = "), Symbol("Backspace", size: 21, top: 1), Text("   Y = "), Symbol("Space", size: 15, top: 9), Text("   B = .") },
+            Margin = new Thickness(0, 0, Middle - WheelLook.LegendEdge - WheelLook.LegendSidePadding, Middle - WheelLook.LegendEdge - WheelLook.LegendTopPadding - 1),
+            Padding = new Thickness(WheelLook.LegendSidePadding + textRoom, WheelLook.LegendTopPadding),
+            Background = Tokens.Brush(WheelLook.LegendBackground),
+            CornerRadius = new CornerRadius(WheelLook.LegendCorner),
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { Text("X = "), Symbol("Backspace", size: 21, top: 1), Text("   Y = "), Symbol("Space", size: 15, top: 9), Text("   B = .") },
+            },
         };
     }
 }

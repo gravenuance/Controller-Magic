@@ -12,6 +12,10 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 - A version for Ubuntu 26.04, as a `.deb` package. It looks and works like the Windows version; the README
   has how to install it and what differs.
 
+### Changed
+- The on-screen keyboard and the letter you just typed have smooth edges, and the hint about X, Y and B has
+  a dark, see-through background, so that you can read it over anything.
+
 ### Fixed
 - The on-screen keyboard shows its Q. Its place was just above the edge of the keyboard's window, so
   you could type it but not see it.
