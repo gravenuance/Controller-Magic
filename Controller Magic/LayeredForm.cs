@@ -39,6 +39,13 @@ internal abstract class LayeredForm : Form
         }
     }
 
+    // Windows would resize it for a screen with another scaling, but its picture has a fixed size.
+    protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize)
+    {
+        desiredSize = Size;
+        return true;
+    }
+
     // Shows what is on the canvas now. Done before the window is shown, its first frame is already the right one.
     protected bool Present(double opacity = 1)
     {

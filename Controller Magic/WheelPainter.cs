@@ -75,9 +75,7 @@ internal sealed class WheelPainter : IDisposable
         if (!legend.IntersectsWith(area))
             return;
 
-        using var background = new GraphicsPath();
-        background.AddRoundedRectangle(legend, new SizeF(2 * WheelLook.LegendCorner, 2 * WheelLook.LegendCorner));
-        g.FillPath(_legendBrush, background);
+        g.FillRoundedRectangle(_legendBrush, legend, new SizeF(2 * WheelLook.LegendCorner, 2 * WheelLook.LegendCorner));
         g.DrawString(Legend, _legendFont, _textBrush, LegendText(g).Location);
     }
 

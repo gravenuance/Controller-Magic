@@ -1,10 +1,13 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace ControllerMagic.Tests;
 
 public class LayeredFormTests
 {
+    private const int WM_GETDPISCALEDSIZE = 0x02E4;
+
     private sealed class Square() : LayeredForm(200)
     {
         public bool Fill(Color colour, double opacity = 1)
@@ -34,4 +37,22 @@ public class LayeredFormTests
 
         Assert.False(window.Fill(Color.Red));
     }
+
+    // Its picture has a fixed size, so a window that shrank would cut it off, and one that grew would shift it.
+    [Fact]
+    public void MovingToAScreenWithAnotherScaling_KeepsTheWindowsSize()
+    {
+        // The mode in which WinForms itself would answer with another size.
+        using var window = new Square { AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font };
+
+        var size = new Size(133, 133);
+        nint handled = SendMessage(window.Handle, WM_GETDPISCALEDSIZE, window.DeviceDpi * 2 / 3, ref size);
+
+        Assert.Equal(1, handled);
+        Assert.Equal(new Size(200, 200), size);
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint SendMessage(nint window, int message, nint wParam, ref Size size);
 }

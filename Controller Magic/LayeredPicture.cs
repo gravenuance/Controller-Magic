@@ -32,10 +32,7 @@ internal sealed class LayeredPicture : IDisposable
         };
         _section = CreateDIBSection(_dc, header, DIB_RGB_COLORS, out nint bits, 0, 0);
         if (_section == 0)
-        {
-            _ = DeleteDC(_dc);
             throw new Win32Exception("CreateDIBSection failed");
-        }
 
         _originalBitmap = SelectObject(_dc, _section);
         _pixels = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, bits);
@@ -72,10 +69,18 @@ internal sealed class LayeredPicture : IDisposable
 
     ~LayeredPicture() => ReleaseMemory();
 
+    // Also after a constructor that failed halfway.
     private void ReleaseMemory()
     {
-        _ = SelectObject(_dc, _originalBitmap);
-        _ = DeleteObject(_section);
+        if (_dc == 0)
+            return;
+
+        if (_section != 0)
+        {
+            _ = SelectObject(_dc, _originalBitmap);
+            _ = DeleteObject(_section);
+        }
+
         _ = DeleteDC(_dc);
         _section = _dc = 0;
     }
