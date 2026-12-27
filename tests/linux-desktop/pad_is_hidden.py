@@ -313,7 +313,7 @@ def check_removal(pad: UsbDevice, files_before: set[str]) -> None:
     package.apt("remove", package.NAME)
     check("removing the package ends the app", not app_processes(), app_processes())
     check("and gives the pad back", wait_for(lambda: is_open(pad)))
-    leftovers = sorted(package.system_files() - files_before)
+    leftovers = package.left_behind(files_before)
     check("and leaves no file behind", not leftovers, leftovers)
     check("nor its user", not package.has_service_user())
     check("nor the way to make a virtual mouse", not readable([Path("/dev/uinput")]))

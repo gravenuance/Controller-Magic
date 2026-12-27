@@ -11,8 +11,7 @@ FOLDER = Path("/usr/lib/controller-magic")
 PROGRAM = FOLDER / "controller-magic"
 SERVICE_USER = "controllermagic"
 # Where apt and the system itself keep notes about any package.
-OTHERS_NOTES = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/systemd", "/var/lib/logrotate", "/var/cache/apt", "/var/cache/man", "/var/log",
-                "/var/tmp")
+OTHERS_NOTES = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/systemd", "/var/cache/apt", "/var/log", "/var/tmp")
 
 
 def apt(*arguments: str) -> None:
@@ -57,6 +56,14 @@ def missing_libraries() -> list[str]:
     libraries = [path for path in FOLDER.glob("*.so") if path.name != "libcoreclrtraceptprovider.so"]
     linked = [subprocess.run(["ldd", path], check=False, capture_output=True, text=True).stdout for path in (PROGRAM, *libraries)]
     return [line.strip() for output in linked for line in output.splitlines() if "not found" in line]
+
+
+def left_behind(files_before: set[str]) -> list[str]:
+    """The files that are new since then. Other programs write to /var at any time, so there only those with the app's name count."""
+    def is_ours(path: str) -> bool:
+        return not path.startswith("/var/") or "controllermagic" in path.lower().replace("-", "")
+
+    return sorted(path for path in system_files() - files_before if is_ours(path))
 
 
 def system_files() -> set[str]:
