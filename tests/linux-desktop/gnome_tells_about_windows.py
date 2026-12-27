@@ -2,7 +2,7 @@
 the app makes of the windows there: fullscreen ones, ones opened from the dock, and the screen the cursor is on.
 Then it opens Settings by starting the app again from its icon.
 
-Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 with Ubuntu's dock, xwayland
+Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 or 51 with Ubuntu's dock, xwayland
 and GTK 4 for Python. Install the package first, in a throwaway system:
     python3 gnome_tells_about_windows.py <a normal user>
 Exits 0 when every check holds.
@@ -132,7 +132,7 @@ def start_gnome() -> list[subprocess.Popen[bytes]]:
         raise RuntimeError("GNOME Shell didn't start")
     js("""Main.overview.hide();
           const {Clutter} = imports.gi;
-          globalThis.testMouse = Clutter.get_default_backend().get_default_seat()
+          globalThis.testMouse = global.stage.get_context().get_backend().get_default_seat()
               .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);""")
     # Just started, it can take longer to answer than the app waits, which the app rightly logs.
     if not wait_for(lambda: all(answers_quickly() for _ in range(10)), 30):

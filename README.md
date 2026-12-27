@@ -3,7 +3,7 @@
 If you know Controller Companion, you'll be familiar with what this does.
 It turns an Xbox, PlayStation, Nintendo (or any other SDL-recognized) controller into a mouse, keyboard, and media
 remote outside of fullscreen games — a background tray app, not a window you keep open. It runs on
-Windows and on Ubuntu 26.04.
+Windows and on Ubuntu 26.04 and 26.10.
 
 ![UI](/eg.png)
 

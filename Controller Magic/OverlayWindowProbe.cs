@@ -66,8 +66,7 @@ internal static class OverlayWindowProbe
             TopMost: (GetExStyle(hwnd) & WS_EX_TOPMOST) != 0,
             OnScreen: Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(bounds)),
             Covered: IsCoveredByAnotherWindow(hwnd, bounds),
-            TimerTicking: timerTicking,
-            Opacity: form.Opacity);
+            TimerTicking: timerTicking);
     }
 
     public static void BringToTopmost(IntPtr hwnd)
