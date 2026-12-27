@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    # The port's branches too, so their Linux job has run before they are merged.
-    branches: [master, "linux-port-*"]
+    branches: [master]
   pull_request:
 
 # Read-only token by default; a job that needs more widens it for itself.

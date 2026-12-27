@@ -66,8 +66,8 @@ app/service lists are all adjustable from Settings.
 
 ## On Ubuntu
 
-Download the `.deb` from the [latest release](https://github.com/gravenuance/Controller-Magic/releases/latest)
-and install it from the folder it is in:
+Every [release](https://github.com/gravenuance/Controller-Magic/releases) after 1.16.1 has a `.deb`.
+Download it and install it from the folder it is in:
 
 ```
 sudo apt install ./controller-magic_*_amd64.deb
