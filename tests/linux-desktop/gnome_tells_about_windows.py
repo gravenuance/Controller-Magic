@@ -62,6 +62,12 @@ def js(code: str) -> object:
             raise RuntimeError(f"GNOME Shell couldn't run {code}: {answer}")
 
 
+def answers_quickly() -> bool:
+    asked = time.monotonic()
+    js("return 0;")
+    return time.monotonic() - asked < 0.1
+
+
 def window(name: str, code: str) -> object:
     return js(f"const w = global.display.list_all_windows().find(w => w.get_wm_class() === 'test.{name}'); {code}")
 
@@ -139,6 +145,9 @@ def start_gnome() -> list[subprocess.Popen[bytes]]:
           const {Clutter} = imports.gi;
           globalThis.testMouse = Clutter.get_default_backend().get_default_seat()
               .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);""")
+    # Just started, it can take longer to answer than the app waits, which the app rightly logs.
+    if not wait_for(lambda: all(answers_quickly() for _ in range(10)), 30):
+        raise RuntimeError("GNOME Shell stays busy")
     return [shell, bus]
 
 
