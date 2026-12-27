@@ -55,7 +55,8 @@ public sealed class ShellExtensionTests : IDisposable
     [Fact]
     public async Task ExtensionGnomeHasNotFoundYet_IsTriedAgainAtTheNextStart()
     {
-        using var shell = await FakeShell.StartAsync(_bus.Address, knowsExtension: false);
+        using var shell = new FakeShell(_bus.Address, knowsExtension: false);
+        await shell.StartAsync();
 
         _extension.Connect(_settings);
 
@@ -67,7 +68,8 @@ public sealed class ShellExtensionTests : IDisposable
     [Fact]
     public async Task Extension_IsTurnedOnOnlyOnce()
     {
-        using var shell = await FakeShell.StartAsync(_bus.Address, knowsExtension: true);
+        using var shell = new FakeShell(_bus.Address, knowsExtension: true);
+        await shell.StartAsync();
         _extension.Connect(_settings);
         Assert.True(Logs("turned on"));
 
@@ -85,7 +87,8 @@ public sealed class ShellExtensionTests : IDisposable
     [Fact]
     public async Task ShellThatHangs_IsNotWaitedForLong()
     {
-        using var shell = await FakeShell.StartAsync(_bus.Address, knowsExtension: true);
+        using var shell = new FakeShell(_bus.Address, knowsExtension: true);
+        await shell.StartAsync();
         _extension.Connect(_settings);
         await shell.TellFocusAsync();
         Assert.True(Logs("connected"));
@@ -101,7 +104,8 @@ public sealed class ShellExtensionTests : IDisposable
     [Fact]
     public async Task NameTakenByAnotherProgram_IsLogged()
     {
-        using var shell = await FakeShell.StartAsync(_bus.Address, knowsExtension: true);
+        using var shell = new FakeShell(_bus.Address, knowsExtension: true);
+        await shell.StartAsync();
         await shell.Bus.RequestNameAsync(ShellExtension.AppName, RequestNameOptions.None);
 
         _extension.Connect(_settings);
@@ -110,9 +114,9 @@ public sealed class ShellExtensionTests : IDisposable
     }
 
     // Turns extensions on, and never answers what is asked of the extension itself.
-    private sealed class FakeShell(DBusConnection bus, bool knowsExtension) : IPathMethodHandler, IDisposable
+    private sealed class FakeShell(string address, bool knowsExtension) : IPathMethodHandler, IDisposable
     {
-        public DBusConnection Bus => bus;
+        public DBusConnection Bus { get; } = new(address);
 
         public List<string> TurnedOn { get; } = [];
 
@@ -120,22 +124,19 @@ public sealed class ShellExtensionTests : IDisposable
 
         public bool HandlesChildPaths => true;
 
-        public static async Task<FakeShell> StartAsync(string address, bool knowsExtension)
+        public async Task StartAsync()
         {
-            var bus = new DBusConnection(address);
-            await bus.ConnectAsync();
-            var shell = new FakeShell(bus, knowsExtension);
-            bus.AddMethodHandler(shell);
-            await bus.RequestNameAsync(ShellExtension.Shell, RequestNameOptions.None);
-            return shell;
+            await Bus.ConnectAsync().ConfigureAwait(false);
+            Bus.AddMethodHandler(this);
+            await Bus.RequestNameAsync(ShellExtension.Shell, RequestNameOptions.None).ConfigureAwait(false);
         }
 
         // Once the app has its name, as the extension does.
         public async Task TellFocusAsync()
         {
             Assert.True(await Task.Run(() => SpinWait.SpinUntil(
-                () => bus.ListServicesAsync().GetAwaiter().GetResult().Contains(ShellExtension.AppName), Patience)));
-            using var writer = bus.GetMessageWriter();
+                () => Bus.ListServicesAsync().GetAwaiter().GetResult().Contains(ShellExtension.AppName), Patience)).ConfigureAwait(false));
+            using var writer = Bus.GetMessageWriter();
             writer.WriteSignalHeader(ShellExtension.AppName, ShellExtension.ObjectPath, ShellExtension.Interface, "Focus", "tubibss");
             writer.WriteUInt64(7);
             writer.WriteUInt32(70);
@@ -144,7 +145,7 @@ public sealed class ShellExtensionTests : IDisposable
             writer.WriteBool(true);
             writer.WriteString("é");
             writer.WriteString("firefox");
-            Assert.True(bus.TrySendMessage(writer.CreateMessage()));
+            Assert.True(Bus.TrySendMessage(writer.CreateMessage()));
         }
 
         public ValueTask HandleMethodAsync(MethodContext context)
@@ -162,6 +163,6 @@ public sealed class ShellExtensionTests : IDisposable
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => bus.Dispose();
+        public void Dispose() => Bus.Dispose();
     }
 }
