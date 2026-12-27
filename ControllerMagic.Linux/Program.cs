@@ -18,6 +18,9 @@ internal static class Program
     private const PosixSignal SigUsr1 = (PosixSignal)10;
     private const PosixSignal SigUsr2 = (PosixSignal)12;
 
+    // For a running copy to answer a second start.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
     private static int Main(string[] args)
     {
         try
@@ -58,9 +61,12 @@ internal static class Program
             Request? end;
             using (var instance = InstanceFile.TryAcquire(AppPaths.Cache().Path))
             {
-                // A second start quietly exits, as on Windows.
                 if (instance is null)
+                {
+                    if (!RunningCopy.TryOpenSettingsAsync(DBusAddress.Session, Patience).GetAwaiter().GetResult())
+                        Console.Error.WriteLine("Controller Magic is already running, but it couldn't be asked to open its Settings");
                     return 0;
+                }
 
                 end = RunOnlyCopy(log, reporter, requests);
             }
@@ -93,13 +99,13 @@ internal static class Program
         var autostart = new Autostart(AppPaths.LinuxConfig(), Environment.ProcessPath!, log);
         autostart.Initialize(settings);
 
-        using var shell = new ShellExtension(DBusAddress.Session, log);
+        using var shell = new ShellExtension(DBusAddress.Session, log, () => requests.Add(Request.OpenSettings));
         shell.Connect(settings);
         var hiding = new PadHiding();
         using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell, hiding);
         poller.Start();
         using var ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
-        var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
+        var end = ui is null ? Serve(requests, poller, null, log) : ServeBeside(ui, requests, poller, log);
 
         poller.Stop();
         log.Info(end == Request.Restart ? "Controller Magic is restarting" : "Controller Magic stopped");
@@ -113,7 +119,7 @@ internal static class Program
         {
             try
             {
-                return Serve(requests, poller, ui.ShowPaused, log);
+                return Serve(requests, poller, ui, log);
             }
             finally
             {
@@ -125,19 +131,27 @@ internal static class Program
     }
 
     // Returns the request that ends the app.
-    private static Request Serve(BlockingCollection<Request> requests, ControllerPoller poller, Action<bool> showPaused, AppLog log)
+    private static Request Serve(BlockingCollection<Request> requests, ControllerPoller poller, DesktopUi? ui, AppLog log)
     {
-        Request request;
-        while ((request = requests.Take()) == Request.TogglePause)
+        while (true)
         {
-            // Not saved: a restart always comes back running.
-            bool paused = !poller.Paused;
-            poller.Paused = paused;
-            showPaused(paused);
-            log.Info(paused ? "Paused" : "Resumed");
+            var request = requests.Take();
+            switch (request)
+            {
+                case Request.OpenSettings:
+                    ui?.ShowSettings();
+                    break;
+                case Request.TogglePause:
+                    // Not saved: a restart always comes back running.
+                    bool paused = !poller.Paused;
+                    poller.Paused = paused;
+                    ui?.ShowPaused(paused);
+                    log.Info(paused ? "Paused" : "Resumed");
+                    break;
+                default:
+                    return request;
+            }
         }
-
-        return request;
     }
 
     private static bool TryRelaunch(AppLog log)

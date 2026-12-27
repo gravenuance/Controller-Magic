@@ -5,16 +5,17 @@ using Avalonia.Threading;
 
 namespace ControllerMagic;
 
-// What the tray menu or a signal asks the running copy to do.
+// What the tray menu, a signal or a second start asks the running copy to do.
 internal enum Request
 {
+    OpenSettings,
     TogglePause,
     Restart,
     Stop,
 }
 
 // The tray icon, the Settings window, the keyboard wheel and the sound messages. They live on the thread
-// that starts them, which Run keeps until Stop; ShowPaused, Stop and the poller's events come from any thread.
+// that starts them, which Run keeps until Stop; ShowPaused, ShowSettings, Stop and the poller's events come from any thread.
 internal sealed class DesktopUi : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
@@ -94,6 +95,8 @@ internal sealed class DesktopUi : IDisposable
     public void Run() => Dispatcher.UIThread.MainLoop(_stop.Token);
 
     public void ShowPaused(bool paused) => Dispatcher.UIThread.Post(() => _tray.ShowPaused(paused));
+
+    public void ShowSettings() => PostUnlessStopped(OpenSettings);
 
     public void Stop() => Dispatcher.UIThread.Post(() =>
     {
