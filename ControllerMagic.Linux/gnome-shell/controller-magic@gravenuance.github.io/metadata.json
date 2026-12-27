@@ -3,5 +3,5 @@
   "name": "Controller Magic",
   "description": "Tells Controller Magic which window is in front and whether it is full screen, so that games get the controller to themselves, and moves windows opened from the dock to the cursor's screen. Nothing else can use it.",
   "url": "https://github.com/gravenuance/Controller-Magic",
-  "shell-version": ["50"]
+  "shell-version": ["50", "51"]
 }
