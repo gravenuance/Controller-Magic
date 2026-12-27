@@ -22,6 +22,7 @@ internal sealed class DesktopUi : IDisposable
     private readonly Func<SettingsWindow> _createSettings;
     private readonly ControllerPoller _poller;
     private readonly IOverlayScreen _overlays;
+    private readonly IShellExtension _shell;
     private SettingsWindow? _settingsWindow;
     private KeyboardWheelWindow? _wheel;
     private SoundToast? _soundToast;
@@ -31,10 +32,12 @@ internal sealed class DesktopUi : IDisposable
     private static XIOErrorHandler? _onScreenLost;
 
     internal DesktopUi(
-        AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask, IOverlayScreen overlays)
+        AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask, IOverlayScreen overlays,
+        IShellExtension shell)
     {
         _poller = poller;
         _overlays = overlays;
+        _shell = shell;
         _createSettings = () => new SettingsWindow(new SettingsViewModel(settings, poller, autostart), settings);
         _tray = new TrayMenu(OpenSettings, ask);
 
@@ -47,7 +50,7 @@ internal sealed class DesktopUi : IDisposable
     // Null where there is no desktop to show anything on; the controller works without.
     public static DesktopUi? TryStart(
         AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask,
-        UnhandledExceptionReporter reporter, AppLog log)
+        IShellExtension shell, UnhandledExceptionReporter reporter, AppLog log)
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
         {
@@ -73,7 +76,7 @@ internal sealed class DesktopUi : IDisposable
                 e.Handled = true;
             };
             overlays = new X11OverlayScreen();
-            var ui = new DesktopUi(settings, poller, autostart, ask, overlays);
+            var ui = new DesktopUi(settings, poller, autostart, ask, overlays, shell);
             overlays = null;
             return ui;
         }
@@ -133,13 +136,17 @@ internal sealed class DesktopUi : IDisposable
             action();
     });
 
-    private void OnKeyboardModeChanged(bool enabled) => PostUnlessStopped(() =>
+    private void OnKeyboardModeChanged(bool enabled)
     {
-        if (enabled)
-            (_wheel ??= new KeyboardWheelWindow(_overlays, () => OverlayFrame.Of(_poller), TimeProvider.System)).ShowWheel();
-        else
-            _wheel?.HideWheel();
-    });
+        string? screen = enabled ? CursorsScreen() : null;
+        PostUnlessStopped(() =>
+        {
+            if (enabled)
+                (_wheel ??= new KeyboardWheelWindow(_overlays, () => OverlayFrame.Of(_poller), TimeProvider.System)).ShowWheel(screen);
+            else
+                _wheel?.HideWheel();
+        });
+    }
 
     private void OnDaisywheelKeyTyped(char letter) => PostUnlessStopped(() => _wheel?.EchoKey(letter));
 
@@ -147,8 +154,14 @@ internal sealed class DesktopUi : IDisposable
 
     private void OnVolumeChanged(VolumeLevel? level) => ShowMessage(SoundMessage.ForVolume(level));
 
-    private void ShowMessage(SoundMessage message) =>
-        PostUnlessStopped(() => (_soundToast ??= new SoundToast(_overlays)).ShowMessage(message));
+    private void ShowMessage(SoundMessage message)
+    {
+        string? screen = CursorsScreen();
+        PostUnlessStopped(() => (_soundToast ??= new SoundToast(_overlays)).ShowMessage(message, screen));
+    }
+
+    // Asked on the thread that raised the event, as the windows' thread shouldn't wait for the desktop.
+    private string? CursorsScreen() => _shell.Cursor()?.Connector;
 
     // Xlib ends the app right after this, which it does when the X server crashes or ends before the app.
     private static void SaveWhenTheScreenIsLost(AppSettings settings, AppLog log)

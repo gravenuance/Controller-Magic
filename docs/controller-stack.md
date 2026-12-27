@@ -72,6 +72,7 @@ The chosen stack also moves a later Linux port closer:
 | Send mouse and key input | `SendInput`, `SetCursorPos` | A virtual device through `/dev/uinput` (below) |
 | Hide the real pad | HidHide | A udev rule plus reconnecting the pad's driver (below) |
 | Switch an idle Bluetooth pad off | `BluetoothApis.dll` | BlueZ `Device1.Disconnect` over D-Bus |
+| See and move other apps' windows | `user32.dll` | An extension for GNOME Shell (below) |
 
 ### Sending input on Linux
 
@@ -101,6 +102,18 @@ Still to be seen on a real desktop: how the desktop's own pointer acceleration f
 - **The address comes from the kernel when SDL has none** (`LinuxInputDevice`). SDL reports it only for a pad it reads through hidraw, which Ubuntu doesn't allow without Steam's udev rules. The kernel has it for every Bluetooth pad, so Xbox pads can be switched off too, which they can't on Windows.
 
 Still to be seen on a real desktop: a real PlayStation and a real Xbox pad switching off.
+
+### Windows and the cursor on Linux
+
+On Wayland only the desktop knows which window is in front, whether it is full screen and where the cursor is, so the app has an extension for GNOME Shell (ADR 0006). `ControllerMagic.Linux/gnome-shell` holds the extension, `ShellExtension` the app's end, and `GnomeWindows.cs` what the shared code makes of it. `tests/linux-desktop/gnome_tells_about_windows.py` runs both ends in a real GNOME Shell with two virtual screens.
+
+- **The extension waits for the app's name on the session bus,** then sends the app a signal for each change of the window in front. The app asks for the cursor's screen and the list of windows only when it needs them.
+- **The focus stays where it is during a click on the dock.** So the window in use at the click isn't one the click brought up (`TaskbarClickFollower`). On Windows the taskbar takes the focus.
+- **A screen goes by its connector's name, such as DP-1.** With differently scaled screens, X11 coordinates aren't the desktop's.
+- **Borderless games count as full screen.** GNOME makes an X11 window of the screen's size full screen by itself.
+- **While GNOME's overview is open, nothing counts as full screen,** so the pad works there.
+
+Still to be seen on a real desktop: Steam and Proton games, and locking and unlocking the screen.
 
 ### Hiding a pad on Linux
 

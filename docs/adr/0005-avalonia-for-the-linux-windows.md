@@ -29,8 +29,8 @@ window has to be made in the other.
 - **Menu icons are grey:** the desktop draws the menu, light or dark, and grey can be read on both.
 
 ## Consequences
-- On Wayland an X11 app knows the cursor's place only while it is over an X11 window, so with several
-  screens the wheel can open on the one where that was last.
+- On Wayland an X11 app knows the cursor's place only while it is over an X11 window. The GNOME Shell
+  extension (ADR 0006) tells which screen it is on; without that, the wheel can open on another one.
 - The tray icon needs a desktop that shows app indicators. Ubuntu comes with the extension for it; on
   plain GNOME there is no icon, and `killall -USR1` and `-USR2` stay the way to pause and restart.
 - Without `DISPLAY` the app runs without tray and window. If the X server ends while the app runs, Xlib ends

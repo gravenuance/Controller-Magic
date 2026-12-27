@@ -5,10 +5,8 @@ internal sealed class FakeDesktopWindows : IDesktopWindows
     private readonly Dictionary<nint, nint> _screens = [];
     private readonly Dictionary<nint, WindowReadiness> _readiness = [];
 
-    public Point CursorPosition { get; set; }
     public nint ForegroundWindow { get; set; }
-    public Point TaskbarAt { get; set; }
-    public nint ScreenUnderCursor { get; set; }
+    public nint? TaskbarUnderCursor { get; set; }
     public HashSet<nint> Minimized { get; } = [];
     public List<(nint Window, nint Screen)> Moves { get; } = [];
 
@@ -20,9 +18,7 @@ internal sealed class FakeDesktopWindows : IDesktopWindows
 
     public void SetReadiness(nint window, WindowReadiness readiness) => _readiness[window] = readiness;
 
-    public bool IsTaskbarAt(Point point) => point == TaskbarAt;
-
-    public nint MonitorAt(Point point) => ScreenUnderCursor;
+    public nint? TaskbarMonitorUnderCursor() => TaskbarUnderCursor;
 
     public nint MonitorOf(nint window) => _screens[window];
 

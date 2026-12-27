@@ -1,0 +1,298 @@
+"""Runs the published Linux app and its GNOME Shell extension in a real GNOME Shell with two screens, and checks what
+the app makes of the windows there: fullscreen ones, ones opened from the dock, and the screen the cursor is on.
+
+Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 with Ubuntu's dock, xwayland
+and GTK 4 for Python. It installs the app and the extension where the package puts them, so run it only in a throwaway
+system:
+    python3 gnome_tells_about_windows.py <the published app's folder> <the extension's folder> <a normal user>
+Exits 0 when every check holds.
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+PUBLISHED, EXTENSION, USER = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
+INSTALLED = Path("/usr/lib/controller-magic/controller-magic")
+UUID = "controller-magic@gravenuance.github.io"
+
+# The other script takes the program and the user from here.
+sys.argv[1:] = [str(INSTALLED), USER]
+import pad_drives_desktop as pads
+from evdev import InputDevice, UInput
+from evdev import ecodes as e
+from pad_drives_desktop import becomes, check, logged, wait_for
+
+DESKTOP = {**pads.ENVIRONMENT, "DBUS_SESSION_BUS_ADDRESS": pads.BUS, "XDG_CURRENT_DESKTOP": "ubuntu:GNOME",
+           "XDG_SESSION_TYPE": "wayland", "LIBGL_ALWAYS_SOFTWARE": "1"}
+SHELL_LOG = Path("/tmp/gnome-shell-test.log")
+INTERFACE = "io.github.gravenuance.ControllerMagic"
+# The first icon of the dock on the second screen, which starts at 1280, and a spot on that screen off the dock.
+DOCK_ICON, SECOND_SCREEN = (1310, 60), (1800, 400)
+# SIGUSR1 changes its title to Netflix.
+WINDOW = """
+import signal, gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, GLib, Gtk
+def show(app):
+    window = Gtk.ApplicationWindow(application=app, title="{name}", default_width=400)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, lambda: window.set_title("Netflix") or True)
+    window.present()
+app = Gtk.Application(application_id="test.{name}", flags=Gio.ApplicationFlags.NON_UNIQUE)
+app.connect("activate", show)
+app.run([])
+"""
+
+
+def run(*command: str) -> str:
+    return subprocess.run([*pads.AS_USER, *command], env=DESKTOP, cwd="/", check=True, stdout=subprocess.PIPE, text=True).stdout
+
+
+def js(code: str) -> object:
+    """What the code returns inside GNOME Shell, which its unsafe mode allows."""
+    answer = pads.busctl("call", "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell", "Eval", "s", f"(() => {{ {code} }})()")
+    match answer:
+        case [True, str(result)]:
+            return json.loads(result) if result else None
+        case _:
+            raise RuntimeError(f"GNOME Shell couldn't run {code}: {answer}")
+
+
+def window(name: str, code: str) -> object:
+    return js(f"const w = global.display.list_all_windows().find(w => w.get_wm_class() === 'test.{name}'); {code}")
+
+
+def open_window(name: str) -> subprocess.Popen[bytes]:
+    program = subprocess.Popen(
+        [*pads.AS_USER, "/usr/bin/python3", "-c", WINDOW.format(name=name)],
+        env={**DESKTOP, "WAYLAND_DISPLAY": "wayland-0"}, cwd="/", stderr=subprocess.DEVNULL)
+    if not becomes_front(name):
+        raise RuntimeError(f"the window {name} didn't open")
+    return program
+
+
+def becomes_front(name: str) -> bool:
+    return bool(wait_for(lambda: js("return global.display.focus_window?.get_wm_class() ?? null") == f"test.{name}"))
+
+
+def point_at(place: tuple[int, int]) -> None:
+    """The Shell without a screen of its own reads no mice, so its own virtual one stands in for the app's."""
+    def arrives() -> bool:
+        # The first jump to another screen stops at the edge.
+        js(f"testMouse.notify_absolute_motion(global.get_current_time() * 1000, {place[0]}, {place[1]});")
+        return js("return global.get_pointer().slice(0, 2)") == list(place)
+
+    if not wait_for(arrives):
+        raise RuntimeError(f"the cursor didn't get to {place}")
+
+
+def click() -> None:
+    js("testMouse.notify_button(global.get_current_time() * 1000, 1, 1);")
+    js("testMouse.notify_button(global.get_current_time() * 1000, 1, 0);")
+
+
+def install() -> None:
+    shutil.copytree(PUBLISHED, INSTALLED.parent)
+    shutil.copytree(EXTENSION, Path("/usr/share/gnome-shell/extensions") / UUID)
+    subprocess.run(["chmod", "-R", "a+rX", INSTALLED.parent, f"/usr/share/gnome-shell/extensions/{UUID}"], check=True)
+    INSTALLED.chmod(0o755)
+
+
+def start_gnome() -> list[subprocess.Popen[bytes]]:
+    # The other script can have left its own.
+    shutil.rmtree(pads.RUNTIME, ignore_errors=True)
+    pads.RUNTIME.mkdir(mode=0o700)
+    shutil.chown(pads.RUNTIME, USER, USER)
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "cwd": "/", "env": DESKTOP}
+    bus = subprocess.Popen([*pads.AS_USER, "dbus-daemon", "--session", f"--address={pads.BUS}", "--nofork", "--nopidfile"], **quiet)
+    if not wait_for((pads.RUNTIME / "bus").exists):
+        raise RuntimeError("the session bus didn't start")
+    for schema, key, value in (("org.gnome.shell", "enabled-extensions", "['ubuntu-dock@ubuntu.com']"),
+                               ("org.gnome.shell", "welcome-dialog-last-shown-version", "'99'"),
+                               ("org.gnome.shell", "favorite-apps", "['test.docked.desktop']"),
+                               ("org.gnome.shell.extensions.dash-to-dock", "multi-monitor", "true")):
+        run("gsettings", "set", schema, key, value)
+    entry = pads.HOME / ".local/share/applications/test.docked.desktop"
+    run("mkdir", "-p", str(entry.parent))
+    entry.write_text("[Desktop Entry]\nType=Application\nName=docked\nExec=false\nStartupWMClass=test.docked\n", encoding="utf-8")
+    with SHELL_LOG.open("wb") as log:
+        shell = subprocess.Popen(
+            [*pads.AS_USER, "gnome-shell", "--headless", "--unsafe-mode", "--virtual-monitor", "1280x800", "--virtual-monitor", "1024x768"],
+            stdout=log, stderr=log, cwd="/", env=DESKTOP)
+    if not wait_for(lambda: pads.busctl("call", "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell", "Eval", "s",
+                                        "Main.layoutManager._startingUp") == [True, "false"], 30):
+        raise RuntimeError("GNOME Shell didn't start")
+    js("""Main.overview.hide();
+          const {Clutter} = imports.gi;
+          globalThis.testMouse = Clutter.get_default_backend().get_default_seat()
+              .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);""")
+    return [shell, bus]
+
+
+def start_app(program: Path = INSTALLED) -> subprocess.Popen[bytes]:
+    authority = wait_for(lambda: next(pads.RUNTIME.glob(".mutter-Xwaylandauth.*"), None))
+    app = subprocess.Popen(["setsid", *pads.AS_USER, str(program)], cwd="/", stderr=subprocess.DEVNULL,
+                           env={**DESKTOP, "DISPLAY": ":0", "XAUTHORITY": str(authority)})
+    if not wait_for(pads.find_device):
+        raise RuntimeError("the app didn't start")
+    return app
+
+
+def stop_app(app: subprocess.Popen[bytes]) -> None:
+    app.terminate()
+    app.wait(pads.WAIT)
+
+
+def logs(text: str) -> int:
+    return pads.LOG.read_text(encoding="utf-8").count(text)
+
+
+def enabled() -> bool:
+    return UUID in run("gsettings", "get", "org.gnome.shell", "enabled-extensions")
+
+
+def check_fullscreen(pad: UInput, device: InputDevice) -> None:
+    def clicks() -> bool:
+        return pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK
+
+    open_window("game")
+    check("the pad clicks in a window", clicks())
+    window("game", "w.make_fullscreen();")
+    check("a fullscreen game gets the pad to itself", logged("suspended for fullscreen window of python3 (class test.game)"))
+    check("so it doesn't click", pads.press(pad, device, e.BTN_SOUTH) == [])
+    js("Main.overview.show();")
+    check("over the game, GNOME's overview gets the pad back", bool(wait_for(lambda: logs("input resumed") == 1)) and clicks())
+    js("Main.overview.hide();")
+    check("until it closes", bool(wait_for(lambda: logs("input suspended") == 2)))
+    window("game", "w.unmake_fullscreen();")
+    check("and a game that leaves full screen gives it back", bool(wait_for(lambda: logs("input resumed") == 2)) and clicks())
+
+    video = open_window("video")
+    check("B is Backspace in a window", pads.press(pad, device, e.BTN_EAST) == [(e.KEY_BACKSPACE, 1), (e.KEY_BACKSPACE, 0)])
+    window("video", "w.make_fullscreen();")
+    wait_for(lambda: logs("input suspended") == 3)
+    video.send_signal(signal.SIGUSR1)
+    check("a fullscreen window that turns out to be a streaming service gives the pad back",
+          bool(wait_for(lambda: logs("input resumed") == 3)))
+    check("where B leaves full screen", pads.press(pad, device, e.BTN_EAST) == [(e.KEY_ESC, 1), (e.KEY_ESC, 0)])
+    window("video", "w.unmake_fullscreen();")
+
+
+def check_dock(pad: UInput, device: InputDevice) -> None:
+    open_window("docked")
+    window("docked", "w.move_to_monitor(0);")
+    open_window("other")
+    window("other", "w.move_to_monitor(0);")
+    point_at(DOCK_ICON)
+    pads.press(pad, device, e.BTN_SOUTH)
+    check("a click on the dock leaves the window in use where it is", window("other", "return w.get_monitor();") == 0)
+    click()
+    check("a window the dock brings up", becomes_front("docked"))
+    check("comes to the cursor's screen", becomes(lambda: window("docked", "return w.get_monitor();"), 1))
+    check("alone", window("other", "return w.get_monitor();") == 0)
+
+    window("other", "w.activate(global.get_current_time());")
+    becomes_front("other")
+    menu = js("const menu = Main.panel.statusArea.quickSettings.menu; menu.open(); return menu.actor.get_transformed_position();")
+    point_at((int(menu[0]) + 40, int(menu[1]) + 60))
+    pads.press(pad, device, e.BTN_SOUTH)
+    js("Main.panel.closeQuickSettings();")
+    window("docked", "w.activate(global.get_current_time());")
+    check("so does one a menu of the top bar brings up", becomes(lambda: window("docked", "return w.get_monitor();"), 0))
+
+    window("other", "w.activate(global.get_current_time());")
+    becomes_front("other")
+    point_at(SECOND_SCREEN)
+    pads.press(pad, device, e.BTN_SOUTH)
+    window("docked", "w.activate(global.get_current_time());")
+    becomes_front("docked")
+    time.sleep(0.5)
+    check("one brought up without the dock stays", window("docked", "return w.get_monitor();") == 0)
+
+
+def check_wheel(pad: UInput, device: InputDevice) -> None:
+    def wheel_screen() -> object:
+        return js(f"""const w = global.display.list_all_windows().concat(global.get_window_actors().map(a => a.meta_window))
+                          .find(w => w.get_title() === '{pads.WHEEL}' && !w.is_hidden()); return w ? w.get_monitor() : null;""")
+
+    for place, screen in ((SECOND_SCREEN, 1), ((600, 500), 0)):
+        point_at(place)
+        pads.press(pad, device, e.BTN_THUMBL)
+        check(f"the keyboard wheel opens on the cursor's screen, number {screen}", becomes(wheel_screen, screen), wheel_screen())
+        pads.press(pad, device, e.BTN_THUMBL)
+
+
+def check_strangers() -> None:
+    for method in ("Cursor", "Windows"):
+        refused = subprocess.run([*pads.AS_USER, "busctl", f"--address={pads.BUS}", "call", "org.gnome.Shell",
+                                  f"/{INTERFACE.replace('.', '/')}", f"{INTERFACE}.Shell", method],
+                                 env=DESKTOP, cwd="/", check=False, capture_output=True, text=True)
+        check(f"another program gets no answer to {method}", "Access denied" in refused.stderr, refused.stderr.strip())
+
+
+def check_impostor() -> None:
+    copy = Path(shutil.copytree(INSTALLED.parent, "/opt/another-app")) / INSTALLED.name
+    app = start_app(copy)
+    check("nor does a program that calls itself Controller Magic",
+          bool(wait_for(lambda: f"not answering {copy}" in SHELL_LOG.read_text(encoding="utf-8", errors="replace"))))
+    stop_app(app)
+
+
+def check_turning_off(pad: UInput) -> None:
+    app = start_app()
+    device = pads.find_device()
+    wait_for(lambda: logs("ShellExtension: connected") == 2)
+    window("game", "w.make_fullscreen(); w.activate(global.get_current_time());")
+    check("a fullscreen window in front at the start counts too", bool(wait_for(lambda: logs("input suspended") == 4)))
+    run("gnome-extensions", "disable", UUID)
+    check("turned off, the pad works everywhere", bool(wait_for(lambda: logs("input resumed") == 4))
+          and pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK)
+    pads.press(pad, device, e.BTN_THUMBL)
+    check("and the wheel opens without it", logged("ShellExtension: gone for now"))
+    stop_app(app)
+    app = start_app()
+    time.sleep(2)
+    check("a later start leaves it off", not enabled())
+    run("gnome-extensions", "enable", UUID)
+    check("and turned on again, it works at once", bool(wait_for(lambda: logs("ShellExtension: connected") == 3)))
+    stop_app(app)
+
+
+def main() -> None:
+    install()
+    pads.give_access()
+    servers = start_gnome()
+    check("the extension is off at first", not enabled())
+    app = start_app()
+    pad = pads.plug()
+    check("the app's first start turns it on", logged("ShellExtension: turned on") and enabled())
+    check("and it answers", logged("ShellExtension: connected"))
+    device = pads.find_device()
+    # Until the pad is found.
+    wait_for(lambda: pads.press(pad, device, e.BTN_SOUTH) == pads.CLICK)
+    check_fullscreen(pad, device)
+    check_dock(pad, device)
+    check_wheel(pad, device)
+    check_strangers()
+    stop_app(app)
+    check_impostor()
+    check_turning_off(pad)
+
+    log = pads.LOG.read_text(encoding="utf-8")
+    print(log, flush=True)
+    check("the app's log has no errors", "[Error]" not in log and "[Warning]" not in log)
+    shell_log = [line for line in SHELL_LOG.read_text(encoding="utf-8", errors="replace").splitlines() if UUID in line]
+    check("and the Shell's nothing else about the extension", len(shell_log) == 1, shell_log)
+    for server in servers:
+        server.terminate()
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    main()
+    print(f"{len(pads.failures)} failed" if pads.failures else "All checks passed")
+    sys.exit(1 if pads.failures else 0)

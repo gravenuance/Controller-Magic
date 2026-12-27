@@ -13,9 +13,6 @@ public sealed class TaskbarClickFollowerTests
     private const nint Splash = 201;
     private const nint Flyout = 300;
 
-    private static readonly Point OnTaskbar = new(500, 1060);
-    private static readonly Point OnDesktop = new(500, 500);
-
     private readonly FakeTimeProvider _clock = new();
     private readonly FakeDesktopWindows _desktop = new();
     private readonly TaskbarClickFollower _follower;
@@ -26,13 +23,17 @@ public sealed class TaskbarClickFollowerTests
         _desktop.AddWindow(OpenApp, OtherScreen);
         _desktop.AddWindow(OtherOpenApp, OtherScreen);
         _desktop.AddWindow(Flyout, CursorScreen, WindowReadiness.NotAnAppWindow);
-        _desktop.TaskbarAt = OnTaskbar;
-        _desktop.ScreenUnderCursor = CursorScreen;
     }
 
-    private void ClickAt(Point point)
+    private void ClickTaskbar()
     {
-        _desktop.CursorPosition = point;
+        _desktop.TaskbarUnderCursor = CursorScreen;
+        _follower.OnControllerClick();
+    }
+
+    private void ClickDesktop()
+    {
+        _desktop.TaskbarUnderCursor = null;
         _follower.OnControllerClick();
     }
 
@@ -52,7 +53,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_AppLaunchedFromTheTaskbarOnAnotherScreen_MovesItToTheCursorsScreen()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(3));
 
         Assert.Equal([(NewApp, CursorScreen)], _desktop.Moves);
@@ -61,7 +62,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_AppLaunchedOnTheCursorsScreen_LeavesItWhereItIs()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Launch(NewApp, CursorScreen, TimeSpan.FromSeconds(3));
 
         Assert.Empty(_desktop.Moves);
@@ -70,7 +71,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_SplashScreenThenMainWindow_MovesBoth()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Launch(Splash, OtherScreen, TimeSpan.FromSeconds(1));
         Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(4));
 
@@ -80,7 +81,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_AppAppearingAfterTheLaunchWindow_LeavesItWhereItIs()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(11));
 
         Assert.Empty(_desktop.Moves);
@@ -89,7 +90,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_ClickOffTheTaskbar_MovesNothing()
     {
-        ClickAt(OnDesktop);
+        ClickDesktop();
         Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(1));
 
         Assert.Empty(_desktop.Moves);
@@ -98,8 +99,8 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_ClickElsewhereAfterTheTaskbar_StopsWatching()
     {
-        ClickAt(OnTaskbar);
-        ClickAt(OnDesktop);
+        ClickTaskbar();
+        ClickDesktop();
         Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(1));
 
         Assert.Empty(_desktop.Moves);
@@ -109,7 +110,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_OpenAppBroughtUpByTheClick_MovesItToTheCursorsScreen()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Bring(OpenApp, TimeSpan.FromMilliseconds(50));
 
         Assert.Equal([(OpenApp, CursorScreen)], _desktop.Moves);
@@ -118,7 +119,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_SwitchingAppsAfterTheClickBroughtOneUp_LeavesTheNextOneAlone()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Bring(OpenApp, TimeSpan.FromMilliseconds(50));
         Bring(OtherOpenApp, TimeSpan.FromMilliseconds(500));
 
@@ -129,7 +130,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_OpenAppComingUpLongAfterTheClick_LeavesItWhereItIs()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Bring(OpenApp, TimeSpan.FromSeconds(2));
 
         Assert.Empty(_desktop.Moves);
@@ -139,18 +140,32 @@ public sealed class TaskbarClickFollowerTests
     public void Tick_ClickMinimizedTheActiveApp_LeavesTheWindowWindowsActivatesNextAlone()
     {
         Bring(OpenApp, TimeSpan.Zero);
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         _desktop.Minimized.Add(OpenApp);
         Bring(OtherOpenApp, TimeSpan.FromMilliseconds(50));
 
         Assert.Empty(_desktop.Moves);
     }
 
+    // GNOME's dock never takes the focus, so the app in use keeps it until the clicked one comes up.
+    [Fact]
+    public void Tick_AppInUseKeepsTheFocusDuringTheClick_MovesOnlyTheClickedOne()
+    {
+        Bring(OtherOpenApp, TimeSpan.Zero);
+        ClickTaskbar();
+        Bring(OtherOpenApp, TimeSpan.FromMilliseconds(8));
+        Assert.Empty(_desktop.Moves);
+
+        Bring(OpenApp, TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal([(OpenApp, CursorScreen)], _desktop.Moves);
+    }
+
     [Fact]
     public void Tick_WindowStillRestoring_MovesItOnceShown()
     {
         _desktop.SetReadiness(OpenApp, WindowReadiness.NotYetShown);
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Bring(OpenApp, TimeSpan.FromMilliseconds(20));
         Assert.Empty(_desktop.Moves);
 
@@ -163,7 +178,7 @@ public sealed class TaskbarClickFollowerTests
     [Fact]
     public void Tick_ShellFlyoutFirst_StillMovesTheAppThatFollows()
     {
-        ClickAt(OnTaskbar);
+        ClickTaskbar();
         Bring(Flyout, TimeSpan.FromMilliseconds(20));
         Bring(OpenApp, TimeSpan.FromMilliseconds(20));
 

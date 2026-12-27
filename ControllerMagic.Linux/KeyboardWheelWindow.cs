@@ -43,12 +43,12 @@ internal sealed class KeyboardWheelWindow : OverlayWindow
         Content = new Panel { Children = { tiles, CreateLegend(), _echo } };
     }
 
-    public void ShowWheel()
+    public void ShowWheel(string? screenName)
     {
         _highlight.Reset(_current());
         UpdateTiles();
         _timer.Start();
-        ShowOnCursorsScreen();
+        ShowOnScreen(screenName);
     }
 
     public void HideWheel()

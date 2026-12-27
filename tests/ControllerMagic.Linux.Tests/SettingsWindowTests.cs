@@ -38,7 +38,7 @@ public sealed class SettingsWindowTests : IDisposable
 
     private Task WithWindow(Action<SettingsWindow, SettingsViewModel> test, Action<ControllerPoller>? prepare = null) => HeadlessApp.Run(() =>
     {
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
         prepare?.Invoke(poller);
         var model = new SettingsViewModel(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log));
         var window = new SettingsWindow(model, _settings);
@@ -255,8 +255,8 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public Task Stopping_SavesWhatWasChangedLast() => HeadlessApp.Run(() =>
     {
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer());
-        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { }, new FakeOverlayScreen());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
+        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { }, new FakeOverlayScreen(), new FakeShellExtension());
         ui.OpenSettings();
         var window = ui.SettingsWindow!;
         Show(window, (SettingsViewModel)window.DataContext!, SettingsPage.Mouse);

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ControllerMagic
 {
     // A setting's allowed range in the Settings slider's integer units; stored value = slider value / Scale.
@@ -56,6 +58,10 @@ namespace ControllerMagic
         // Whether the first-run startup default has already been established, so it's only ever
         // set up once - after that, whatever the user has it set to (on or off) is left alone.
         public bool HasInitializedStartup { get; set; }
+
+        // Linux only: whether GNOME's part of the app was turned on once, so one the user turns off stays off.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool HasTurnedOnShellExtension { get; set; }
 
         // Hides the physical controller (via HidHide) so only this app's own bindings act on it and the
         // Guide/Home/Steam button can't reach Xbox Game Bar or Steam's Big Picture mode - neither

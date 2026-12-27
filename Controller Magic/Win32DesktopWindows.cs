@@ -155,17 +155,16 @@ internal sealed class Win32DesktopWindows : IDesktopWindows
     // Reused on the poll thread only; class names are at most 256 characters.
     private readonly char[] _className = new char[257];
 
-    public Point CursorPosition => GetCursorPos(out var point) ? point : Point.Empty;
-
     public nint ForegroundWindow => GetForegroundWindow();
 
-    public bool IsTaskbarAt(Point point)
+    public nint? TaskbarMonitorUnderCursor()
     {
-        nint root = GetAncestor(WindowFromPoint(point), GA_ROOT);
-        return root != 0 && TaskbarClasses.Contains(ClassName(root));
-    }
+        if (!GetCursorPos(out var cursor))
+            return null;
 
-    public nint MonitorAt(Point point) => MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        nint root = GetAncestor(WindowFromPoint(cursor), GA_ROOT);
+        return root != 0 && TaskbarClasses.Contains(ClassName(root)) ? MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) : null;
+    }
 
     public nint MonitorOf(nint window) => MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
 

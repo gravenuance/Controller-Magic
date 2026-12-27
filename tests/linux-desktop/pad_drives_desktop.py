@@ -566,6 +566,7 @@ def main() -> None:
         server.terminate()
 
 
-main()
-print(f"{len(failures)} failed" if failures else "All checks passed")
-sys.exit(1 if failures else 0)
+if __name__ == "__main__":
+    main()
+    print(f"{len(failures)} failed" if failures else "All checks passed")
+    sys.exit(1 if failures else 0)
