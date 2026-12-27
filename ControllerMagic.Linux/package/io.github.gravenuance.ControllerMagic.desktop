@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Controller Magic
+Comment=Turn a controller into a mouse, keyboard, and media remote
+# While it runs, starting it again opens its Settings.
+Exec=/usr/bin/controller-magic
+Icon=io.github.gravenuance.ControllerMagic
+Terminal=false
+Categories=Utility;
+Keywords=gamepad;joystick;pad;PlayStation;Xbox;Nintendo;mouse;keyboard;
+StartupNotify=false
+StartupWMClass=controller-magic

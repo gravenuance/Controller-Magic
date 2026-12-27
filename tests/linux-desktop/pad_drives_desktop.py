@@ -1,10 +1,10 @@
-"""Runs the published Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
+"""Runs the installed Linux app against a virtual Xbox pad and reads what its virtual mouse and keyboard do, what
 happens to the volume and sound output, and what its tray menu and windows do on a virtual screen.
 
 Needs root, udev, /dev/uinput, python3-evdev, PipeWire with pipewire-pulse and wireplumber, pactl, killall, Xvfb,
 xwininfo, dbus-daemon, python3-dbus and python3-gi. It changes the test user's home folder and udev's runtime rules, so
-run it only in a throwaway system:
-    python3 pad_drives_desktop.py <path to controller-magic> <a normal user>
+run it only in a throwaway system, with the package installed:
+    python3 pad_drives_desktop.py <a normal user>
 Exits 0 when every check holds.
 """
 import ctypes
@@ -22,9 +22,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import evdev
+import package
 from evdev import ecodes as e
 
-APP, USER = Path(sys.argv[1]).resolve(), sys.argv[2]
+APP, USER = package.PROGRAM, sys.argv[1]
 HOME = Path(pwd.getpwnam(USER).pw_dir)
 PAD_NAME = "Microsoft X-Box 360 pad"
 DEVICE_NAME = "Controller Magic"
@@ -229,6 +230,10 @@ def plug() -> evdev.UInput:
                         name=PAD_NAME, vendor=0x045E, product=0x028E, version=0x110)
 
 
+def copies() -> list[str]:
+    return subprocess.run(["pidof", APP.name], check=False, stdout=subprocess.PIPE, text=True).stdout.split()
+
+
 def set_pad(pad: evdev.UInput, kind: int, code: int, value: int) -> None:
     pad.write(kind, code, value)
     pad.syn()
@@ -425,12 +430,21 @@ def check_restart(app: subprocess.Popen[str], pad: evdev.UInput) -> None:
     if not device:
         return
     check("which the pad drives", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
-    copy = int(subprocess.run(["pidof", APP.name], stdout=subprocess.PIPE, text=True, check=True).stdout)
+    [copy] = map(int, copies())
     os.kill(copy, signal.SIGUSR2)
     os.kill(copy, signal.SIGTERM)
     check("ending it while it restarts", wait_for(lambda: not Path(f"/proc/{copy}").exists(), 5) is True)
     time.sleep(1)
-    check("leaves no new copy", subprocess.run(["pidof", APP.name], check=False, stdout=subprocess.DEVNULL).returncode == 1)
+    check("leaves no new copy", copies() == [])
+
+
+def check_second_start() -> None:
+    check("no window is open at first", window_place(WINDOW) is None)
+    second = start()
+    check("a second start opens the first one's Settings", bool(wait_for(lambda: window_place(WINDOW))))
+    check("and exits quietly", second.wait(WAIT) == 0 and second.stderr.read() == "")
+    alone = start(desktop=False)
+    check("one outside the desktop says what it can't do", alone.wait(WAIT) == 0 and alone.stderr.read().count("\n") == 1)
 
 
 def check_exit() -> None:
@@ -532,9 +546,7 @@ def main() -> None:
     settle(device)
     check_files(before)
 
-    second = start()
-    check("a second copy, in another session, exits quietly", second.wait(WAIT) == 0 and second.stderr.read() == "")
-    check("and the first keeps running", app.poll() is None)
+    check("the first copy keeps running next to a second start", app.poll() is None)
 
     set_pad(pad, e.EV_KEY, e.BTN_SOUTH, 1)
     held = read(device, 2, lambda event: event.type == e.EV_KEY)
@@ -548,6 +560,8 @@ def main() -> None:
     killed = start(desktop=False)
     check("it starts without a desktop too", bool(wait_for(find_device)) and logged("No desktop here"))
     device = find_device()
+    asked = start()
+    check("where a second start can't open Settings and says so", asked.wait(WAIT) == 0 and asked.stderr.read().count("\n") == 1)
     check("where the pad works", bool(wait_for(lambda: press(pad, device, e.BTN_SOUTH) == CLICK)))
     press(pad, device, e.BTN_THUMBL)
     check("and the left stick's button leaves it that way", press(pad, device, e.BTN_SOUTH) == CLICK)
@@ -556,7 +570,7 @@ def main() -> None:
     after_kill = start()
     check("also after being killed", bool(wait_for(lambda: after_kill.poll() is None and find_device(), 5)))
     check("with its tray icon", bool(wait_for(lambda: "Restart" in menu_items())))
-    open_settings()
+    check_second_start()
     check_restart(after_kill, pad)
     check_exit()
 

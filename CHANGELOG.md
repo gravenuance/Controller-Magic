@@ -8,6 +8,10 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 
 ## [Unreleased]
 
+### Added
+- A version for Ubuntu 26.04, as a `.deb` package. It looks and works like the Windows version; the README
+  has how to install it and what differs.
+
 ### Fixed
 - The on-screen keyboard shows its Q. Its place was just above the edge of the keyboard's window, so
   you could type it but not see it.

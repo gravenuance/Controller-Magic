@@ -1,0 +1,41 @@
+#!/bin/sh
+# Runs as root before the files go, for a removal and an update.
+set -e
+[ -d /run/systemd/system ] || exit 0
+
+unit=controller-magic-pad.service
+# What pad_hiding.py leaves while a controller is hidden.
+record=/run/controller-magic-hiding
+
+copies() {
+    find /proc/[0-9]* -maxdepth 1 -name exe -lname '/usr/lib/controller-magic/controller-magic*' -printf '%h\n' 2>/dev/null
+}
+
+signal_copies() {
+    copies | while read -r process; do
+        kill "-$1" "${process#/proc/}" || true
+    done
+}
+
+# The app and its user may start the service at any time, also while its files are half gone. Until postinst or
+# postrm, systemd refuses it.
+mkdir -p "/run/systemd/system/$unit.d"
+printf '[Unit]\nRefuseManualStart=yes\n' > "/run/systemd/system/$unit.d/package.conf"
+systemctl daemon-reload
+
+if [ "$1" = remove ]; then
+    signal_copies TERM
+    tries=0
+    while [ -n "$(copies)" ] && [ "$tries" -lt 100 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    signal_copies KILL
+fi
+
+# Gives hidden controllers back, with the files that hid them.
+systemctl stop "$unit" || true
+if [ -e "$record" ]; then
+    /usr/bin/python3 -I /usr/lib/controller-magic/pad_hiding.py restore ||
+        echo "A controller didn't come back. Unplug it and plug it in again." >&2
+fi
