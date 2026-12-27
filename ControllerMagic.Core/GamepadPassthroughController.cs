@@ -333,14 +333,32 @@ internal sealed class GamepadPassthroughController
 
             if (!_hidHide.SetCloakingEnabled(cloaked))
             {
-                Volatile.Write(ref _cloakFailures, _cloakFailures + 1);
-                Volatile.Write(ref _cloakFailedAt, _clock.GetTimestamp());
+                RecordCloakFailure();
                 return;
             }
 
             Volatile.Write(ref _cloakFailures, 0);
             Volatile.Write(ref _cloakFailedAt, 0);
             _cloaked = cloaked;
+        }
+    }
+
+    private void RecordCloakFailure()
+    {
+        Volatile.Write(ref _cloakFailures, _cloakFailures + 1);
+        Volatile.Write(ref _cloakFailedAt, _clock.GetTimestamp());
+    }
+
+    // For a hiding that ended by itself; hidden again like after a failure, so not at once.
+    public void CloakLost()
+    {
+        lock (_shutdownGate)
+        {
+            if (!_cloaked)
+                return;
+
+            _cloaked = false;
+            RecordCloakFailure();
         }
     }
 
@@ -364,7 +382,7 @@ internal sealed class GamepadPassthroughController
                 $"GamepadPassthroughController: block {device.VendorId:X4}:{device.ProductId:X4} -> {result} " +
                 $"(cloaked at arrival: {connection.CloakedAtArrival})");
 
-            connection.ReconnectNeeded = result != BlockResult.Failed
+            connection.ReconnectNeeded = result is BlockResult.AlreadyBlocked or BlockResult.NewlyBlocked
                 && ShouldAskToReconnect(connection.CloakedAtArrival, result == BlockResult.AlreadyBlocked);
             connection.BlockAttempted = true;
         }

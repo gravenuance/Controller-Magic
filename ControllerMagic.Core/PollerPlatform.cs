@@ -23,5 +23,8 @@ internal sealed record PollerPlatform
 
     public required GamepadPassthroughController Passthrough { get; init; }
 
+    // Both are made on the poll thread.
+    public required Func<IPadReader> CreatePadReader { get; init; }
+
     public required Func<IPollPacer> CreatePacer { get; init; }
 }

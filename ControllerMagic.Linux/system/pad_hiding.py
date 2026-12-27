@@ -1,0 +1,159 @@
+#!/usr/bin/python3 -I
+"""Hides every controller from the user's programs, or gives them back: the root part of controller-magic-pad.service.
+
+    pad_hiding.py hide      before the pad reader starts
+    pad_hiding.py restore   after it ends
+    pad_hiding.py is-pad <sysfs path>   asked by the udev rule while hiding is on; exits 0 for a controller
+
+docs/adr/0007-hiding-a-pad-on-linux.md has the design, docs/controller-stack.md what udev needs and why.
+"""
+
+import grp
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+SYS = Path("/sys")
+GROUP = "controllermagic"
+# After the rules that grant access (60-steam-input, 70-*), before 73-seat-late, which acts on the uaccess tag.
+RULE_FILE = Path("/run/udev/rules.d/72-controller-magic-hide.rules")
+# The desktop reads a pad's touchpad as root, so no permission stops it from moving the cursor a second time.
+RULES = """\
+ACTION=="remove", GOTO="controller_magic_end"
+SUBSYSTEM!="input|hidraw", GOTO="controller_magic_end"
+KERNEL!="event*|js*|hidraw*", GOTO="controller_magic_end"
+PROGRAM!="/usr/bin/python3 -I {script} is-pad %S%p", GOTO="controller_magic_end"
+TAG-="uaccess", OWNER:="root", GROUP:="{group}", MODE:="0660", RUN:="/usr/bin/setfacl -b $devnode"
+ENV{{ID_INPUT_TOUCHPAD}}=="1", ENV{{LIBINPUT_IGNORE_DEVICE}}="1"
+LABEL="controller_magic_end"
+"""
+
+DEVICE_NODE = re.compile(r"event\d+|js\d+|hidraw\d+")
+HID_DEVICE = re.compile(r"[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{4}\.[0-9A-F]{4}")
+
+GENERIC_DESKTOP = 0x01
+JOYSTICK, GAMEPAD = 0x04, 0x05
+APPLICATION = 0x01
+KEY_A, BTN_SOUTH = 30, 0x130
+
+
+def first_application(descriptor: bytes) -> tuple[int, int] | None:
+    """The usage page and usage of a HID report descriptor's first application, which says what the device is."""
+    page = usage = 0
+    at = 0
+    while at < len(descriptor):
+        prefix = descriptor[at]
+        if prefix == 0xFE:  # A long item: its size is in the next byte.
+            if at + 1 >= len(descriptor):
+                return None
+            at += 3 + descriptor[at + 1]
+            continue
+        size = (0, 1, 2, 4)[prefix & 0x03]
+        value = int.from_bytes(descriptor[at + 1 : at + 1 + size], "little")
+        match prefix & 0xFC:
+            case 0x04:
+                page = value
+            case 0x08:
+                # A usage of four bytes carries its page.
+                page, usage = (value >> 16, value & 0xFFFF) if size == 4 else (page, value)
+            case 0xA0 if value == APPLICATION:
+                return page, usage
+        at += 1 + size
+    return None
+
+
+def has_key(capabilities: str, code: int) -> bool:
+    """Whether the kernel's list of a device's keys, hexadecimal words with the highest first, has this one."""
+    words = capabilities.split()[::-1]
+    word, bit = divmod(code, 64)
+    return word < len(words) and bool(int(words[word], 16) >> bit & 1)
+
+
+def is_pad(node: Path) -> bool:
+    """Whether a device node, given by its folder in sysfs, belongs to a real controller."""
+    # A virtual one is what another program makes of a pad, such as Steam for a game.
+    if node.is_relative_to(SYS / "devices/virtual/input"):
+        return False
+    if hid := next((parent for parent in node.parents if HID_DEVICE.fullmatch(parent.name)), None):
+        usage = first_application((hid / "report_descriptor").read_bytes())
+        if usage in ((GENERIC_DESKTOP, JOYSTICK), (GENERIC_DESKTOP, GAMEPAD)):
+            return True
+    keys = node / "device/capabilities/key"
+    if not keys.is_file():
+        return False
+    capabilities = keys.read_text(encoding="ascii")
+    return has_key(capabilities, BTN_SOUTH) and not has_key(capabilities, KEY_A)
+
+
+def pad_nodes() -> Iterator[Path]:
+    for link in [*(SYS / "class/input").glob("*"), *(SYS / "class/hidraw").glob("*")]:
+        try:
+            if DEVICE_NODE.fullmatch(link.name) and is_pad(node := link.resolve(strict=True)):
+                yield node
+        except OSError as error:
+            # Unplugged meanwhile.
+            print(f"{link.name}: {error}", file=sys.stderr)
+
+
+def driven_device(node: Path) -> Path | None:
+    """The device whose driver made this node: the HID device, or the USB interface of an Xbox pad."""
+    return next((parent for parent in node.parents if (parent / "driver").is_symlink()), None)
+
+
+def reconnect(device: Path) -> None:
+    """Has the kernel take the pad away and bring it back, which closes every open connection to it."""
+    driver = (device / "driver").resolve()
+    try:
+        (driver / "unbind").write_text(device.name, encoding="ascii")
+        (driver / "bind").write_text(device.name, encoding="ascii")
+    except OSError as error:
+        print(f"{device.name} didn't reconnect: {error}", file=sys.stderr)
+
+
+def apply_rules() -> None:
+    subprocess.run(["/usr/bin/udevadm", "control", "--reload"], check=False, timeout=10)
+    for device in {device for node in pad_nodes() if (device := driven_device(node))}:
+        reconnect(device)
+    subprocess.run(["/usr/bin/udevadm", "settle", "--timeout=5"], check=False, timeout=10)
+
+
+def device_file(node: Path) -> Path:
+    properties = (node / "uevent").read_text(encoding="utf-8").splitlines()
+    return Path("/dev", next(line for line in properties if line.startswith("DEVNAME=")).removeprefix("DEVNAME="))
+
+
+def hide() -> None:
+    group = grp.getgrnam(GROUP).gr_gid
+    RULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    RULE_FILE.write_text(RULES.format(script=Path(__file__).resolve(), group=GROUP), encoding="utf-8")
+    apply_rules()
+    # The reader then doesn't start, and systemd has this script restore what was hidden.
+    if visible := [file for node in pad_nodes() if (file := device_file(node)).stat().st_gid != group]:
+        sys.exit(f"Still visible: {', '.join(map(str, visible))}")
+
+
+def restore() -> None:
+    # Also after a hide that failed halfway, but not a second time.
+    if RULE_FILE.exists():
+        RULE_FILE.unlink()
+        apply_rules()
+
+
+def main() -> int:
+    match sys.argv[1:]:
+        case ["hide"]:
+            hide()
+        case ["restore"]:
+            restore()
+        case ["is-pad", path]:
+            return 0 if is_pad(Path(path)) else 1
+        case _:
+            print(__doc__, file=sys.stderr)
+            return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

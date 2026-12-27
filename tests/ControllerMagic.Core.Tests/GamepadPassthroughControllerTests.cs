@@ -363,6 +363,36 @@ public class PassthroughTargetTests
         Assert.Equal(default, target);
     }
 
+    [Fact]
+    public void CloakLost_WhileHiding_HidesAgainAfterADelay()
+    {
+        var harness = new PassthroughHarness();
+        harness.TickWithPad();
+        harness.HidHide.Cloaked = false;
+
+        harness.Controller.CloakLost();
+        harness.TickWithPad();
+        bool hiddenAtOnce = harness.HidHide.Cloaked;
+        harness.Clock.Advance(GamepadPassthroughController.CloakRetryDelay);
+        harness.TickWithPad();
+
+        Assert.False(hiddenAtOnce);
+        Assert.True(harness.HidHide.Cloaked);
+    }
+
+    [Fact]
+    public void Tick_HidingThatNeedsNoBlocking_NeverAsksToReconnect()
+    {
+        var harness = new PassthroughHarness();
+        harness.HidHide.NextBlockResult = BlockResult.NotNeeded;
+
+        harness.TickWithPad();
+        harness.TickWithPad();
+
+        Assert.True(harness.HidHide.Cloaked);
+        Assert.False(harness.Controller.ReconnectNeeded);
+    }
+
     [Theory]
     [InlineData(true, true, false)]
     [InlineData(false, true, true)]

@@ -32,13 +32,13 @@ internal sealed class DesktopUi : IDisposable
     private static XIOErrorHandler? _onScreenLost;
 
     internal DesktopUi(
-        AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask, IOverlayScreen overlays,
-        IShellExtension shell)
+        AppSettings settings, ControllerPoller poller, Autostart autostart, IHidHide hiding, Action<Request> ask,
+        IOverlayScreen overlays, IShellExtension shell)
     {
         _poller = poller;
         _overlays = overlays;
         _shell = shell;
-        _createSettings = () => new SettingsWindow(new SettingsViewModel(settings, poller, autostart), settings);
+        _createSettings = () => new SettingsWindow(new SettingsViewModel(settings, poller, autostart, hiding), settings);
         _tray = new TrayMenu(OpenSettings, ask);
 
         poller.KeyboardModeChanged += OnKeyboardModeChanged;
@@ -49,7 +49,7 @@ internal sealed class DesktopUi : IDisposable
 
     // Null where there is no desktop to show anything on; the controller works without.
     public static DesktopUi? TryStart(
-        AppSettings settings, ControllerPoller poller, Autostart autostart, Action<Request> ask,
+        AppSettings settings, ControllerPoller poller, Autostart autostart, IHidHide hiding, Action<Request> ask,
         IShellExtension shell, UnhandledExceptionReporter reporter, AppLog log)
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
@@ -76,7 +76,7 @@ internal sealed class DesktopUi : IDisposable
                 e.Handled = true;
             };
             overlays = new X11OverlayScreen();
-            var ui = new DesktopUi(settings, poller, autostart, ask, overlays, shell);
+            var ui = new DesktopUi(settings, poller, autostart, hiding, ask, overlays, shell);
             overlays = null;
             return ui;
         }

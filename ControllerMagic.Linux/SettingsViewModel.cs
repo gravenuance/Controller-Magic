@@ -9,12 +9,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly ControllerPoller _poller;
 
-    public SettingsViewModel(AppSettings settings, ControllerPoller poller, Autostart autostart)
+    public SettingsViewModel(AppSettings settings, ControllerPoller poller, Autostart autostart, IHidHide hiding)
     {
         _settings = settings;
         _poller = poller;
 
-        Pages = [.. Enum.GetValues<SettingsPage>().Select(page => new PageViewModel(page, Rows(page, autostart)))];
+        Pages = [.. Enum.GetValues<SettingsPage>().Select(page => new PageViewModel(page, Rows(page, autostart, hiding)))];
         SelectedPage = Pages.First(page => page.Page == settings.LastSettingsPage);
         RefreshStatus();
     }
@@ -59,7 +59,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _settings.RequestSave();
     }
 
-    private IReadOnlyList<RowViewModel> Rows(SettingsPage page, Autostart autostart) => page switch
+    private IReadOnlyList<RowViewModel> Rows(SettingsPage page, Autostart autostart, IHidHide hiding) => page switch
     {
         SettingsPage.General =>
         [
@@ -70,7 +70,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
                 on => Change(s => s.TaskbarAppsFollowCursor = on)),
         ],
         // Named after what HidHide does, as that is a Windows driver.
-        SettingsPage.GuideButton => [new ToggleRow("Hide from other apps", "Not available on Linux yet.")],
+        SettingsPage.GuideButton => [HidingRow("Hide from other apps", hiding)],
         SettingsPage.FullScreenApps =>
         [
             new ListRow("Keep receiving input from", () => _settings.WatchedProcessNames, items => Change(s => s.WatchedProcessNames = items)),
@@ -78,6 +78,10 @@ internal sealed partial class SettingsViewModel : ObservableObject
         ],
         _ => [.. SliderDefinition.On(page).Select(slider => new SliderRow(slider, _settings))],
     };
+
+    private ToggleRow HidingRow(string name, IHidHide hiding) => hiding.IsInstalled
+        ? new ToggleRow(name, () => _settings.UseHidHide, on => Change(s => s.UseHidHide = on))
+        : new ToggleRow(name, "Needs the installed Controller Magic package.");
 }
 
 // One page; every page is built once and kept, and selecting one only toggles which is shown.

@@ -18,11 +18,11 @@ internal static class Program
     private const PosixSignal SigUsr1 = (PosixSignal)10;
     private const PosixSignal SigUsr2 = (PosixSignal)12;
 
-    private static int Main()
+    private static int Main(string[] args)
     {
         try
         {
-            return Run();
+            return args is [PadReaderService.Argument] && OperatingSystem.IsLinux() ? PadReaderService.Run() : Run();
         }
         finally
         {
@@ -84,7 +84,6 @@ internal static class Program
     {
         string? version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         log.Info($"Controller Magic {version} for Linux starting from {Environment.ProcessPath}");
-        log.Info($"Not on Linux yet: {NotOnLinuxYet.Features}");
 
         using var device = TryCreateDevice(log);
         if (device is null)
@@ -96,9 +95,10 @@ internal static class Program
 
         using var shell = new ShellExtension(DBusAddress.Session, log);
         shell.Connect(settings);
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell);
+        var hiding = new PadHiding();
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell, hiding);
         poller.Start();
-        using var ui = DesktopUi.TryStart(settings, poller, autostart, requests.Add, shell, reporter, log);
+        using var ui = DesktopUi.TryStart(settings, poller, autostart, hiding, requests.Add, shell, reporter, log);
         var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
 
         poller.Stop();

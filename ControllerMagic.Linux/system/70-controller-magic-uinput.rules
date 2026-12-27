@@ -1,0 +1,2 @@
+# Lets whoever is logged in at the computer create Controller Magic's virtual mouse and keyboard, as Steam's rules do.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

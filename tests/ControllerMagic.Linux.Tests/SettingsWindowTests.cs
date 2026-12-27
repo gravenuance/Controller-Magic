@@ -27,6 +27,8 @@ public sealed class SettingsWindowTests : IDisposable
 
     private string SettingsPath => Path.Combine(_dir, "settings.json");
 
+    private PadHiding Hiding(bool installed) => new(_ => "", installed ? _log.FilePath : Path.Combine(_dir, "missing"));
+
     private string AutostartEntry => Path.Combine(_dir, "autostart", "controller-magic.desktop");
 
     public void Dispose()
@@ -36,11 +38,12 @@ public sealed class SettingsWindowTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    private Task WithWindow(Action<SettingsWindow, SettingsViewModel> test, Action<ControllerPoller>? prepare = null) => HeadlessApp.Run(() =>
+    private Task WithWindow(
+        Action<SettingsWindow, SettingsViewModel> test, Action<ControllerPoller>? prepare = null, bool hidingIsInstalled = false) => HeadlessApp.Run(() =>
     {
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension(), new PadHiding());
         prepare?.Invoke(poller);
-        var model = new SettingsViewModel(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log));
+        var model = new SettingsViewModel(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), Hiding(hidingIsInstalled));
         var window = new SettingsWindow(model, _settings);
         window.ShowOrActivate();
         try
@@ -183,14 +186,27 @@ public sealed class SettingsWindowTests : IDisposable
     });
 
     [Fact]
-    public Task Hiding_CantBeSwitchedOnYet_AndSaysSo() => WithWindow((window, model) =>
+    public Task Hiding_WithoutThePackage_CantBeSwitchedOnAndSaysSo() => WithWindow((window, model) =>
     {
         Show(window, model, SettingsPage.GuideButton);
         var button = Named<SwitchButton>(window, "Hide from other apps");
 
         Assert.False(button.IsEffectivelyEnabled);
-        Assert.Equal("Not available on Linux yet.", AutomationProperties.GetHelpText(button));
+        Assert.Equal("Needs the installed Controller Magic package.", AutomationProperties.GetHelpText(button));
     });
+
+    [Fact]
+    public Task Hiding_WithThePackage_SwitchesTheSetting() => WithWindow((window, model) =>
+    {
+        Show(window, model, SettingsPage.GuideButton);
+        var button = Named<SwitchButton>(window, "Hide from other apps");
+        bool before = _settings.UseHidHide;
+
+        button.IsChecked = true;
+
+        Assert.False(before);
+        Assert.True(_settings.UseHidHide);
+    }, hidingIsInstalled: true);
 
     [Fact]
     public Task List_AddsWithEnter_AndRemovesWithDeleteKeepingTheFocusInTheList()
@@ -255,8 +271,8 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public Task Stopping_SavesWhatWasChangedLast() => HeadlessApp.Run(() =>
     {
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
-        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), _ => { }, new FakeOverlayScreen(), new FakeShellExtension());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension(), new PadHiding());
+        using var ui = new DesktopUi(_settings, poller, new Autostart(_dir, "/opt/controller-magic", _log), Hiding(installed: false), _ => { }, new FakeOverlayScreen(), new FakeShellExtension());
         ui.OpenSettings();
         var window = ui.SettingsWindow!;
         Show(window, (SettingsViewModel)window.DataContext!, SettingsPage.Mouse);

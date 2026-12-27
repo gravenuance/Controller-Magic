@@ -17,6 +17,7 @@ internal static class TestPoller
             Volume = new FakeVolume(),
             PowerOff = new FakePowerOff(),
             Passthrough = passthrough ?? new PassthroughHarness { SettingOn = false }.Controller,
+            CreatePadReader = () => new Sdl3PadReader(TimeProvider.System),
             CreatePacer = createPacer ?? (() => throw new InvalidOperationException("Only a test that starts the loop needs a pacer.")),
         });
         if (showsKeyboardWheel)

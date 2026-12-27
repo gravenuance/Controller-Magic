@@ -14,7 +14,7 @@ namespace ControllerMagic;
 //
 // Not thread-safe by design: construct, use, and dispose this from a single dedicated thread
 // (SDL's event queue is meant to be pumped consistently from one thread).
-internal sealed unsafe class Sdl3PadReader : IDisposable
+internal sealed unsafe class Sdl3PadReader : IPadReader
 {
     private readonly TimeProvider _clock;
     private readonly bool _initialized;
@@ -79,20 +79,16 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
         SDL_EventType.SDL_EVENT_GAMEPAD_UPDATE_COMPLETE,
     ];
 
-    // The pad in the user's hands as of the last TryGetLatest; null when none is connected.
     public PadConnection? ActiveConnection => _active?.Connection;
 
-    // Every open pad as of the last TryGetLatest, which refills this same list.
     public IReadOnlyList<PadConnection> Connections => _connections;
 
     public ulong? BluetoothAddress => _active?.BluetoothAddress;
 
     public BatteryLevel Battery => _active?.Battery ?? BatteryLevel.Unknown;
 
-    // While true, TryGetLatest hands out a neutral pad that stands in for missing reports.
     public bool ReportsStopped => _active?.ReportsStopped ?? false;
 
-    // Every pad shows the mode, so none keeps a stale colour once another takes over.
     public void SetLightbar(Color color)
     {
         foreach (var pad in _pads)
@@ -111,7 +107,6 @@ internal sealed unsafe class Sdl3PadReader : IDisposable
             pad.ReleaseLightbar();
     }
 
-    // Call PumpEvents first: it is what brings each pad's state up to date.
     public bool TryGetLatest(out PadState state)
     {
         CloseDisconnected();
