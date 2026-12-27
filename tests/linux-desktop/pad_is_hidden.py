@@ -1,16 +1,15 @@
-"""Installs the published Linux app like its package does, logs a user in at the computer, and checks who can read an
-emulated DualSense while the app runs: with hiding on, only the app.
+"""Installs the Ubuntu package, logs a user in at the computer, and checks who can read an emulated DualSense while the
+app runs: with hiding on, only the app. Then it updates and removes the package under the running app.
 
 Needs root, systemd with logind, polkit, udev, acl, the vhci_hcd module and python3-evdev. It installs system files and
-changes the users' home folders, so run it only in a throwaway system:
-    python3 pad_is_hidden.py <folder with controller-magic> <ControllerMagic.Linux/system> <a normal user>
+changes the user's home folder, so run it only in a throwaway system:
+    python3 pad_is_hidden.py <the .deb> <a normal user>
 Exits 0 when every check holds.
 """
 
 import contextlib
 import json
 import pwd
-import shutil
 import subprocess
 import sys
 import time
@@ -18,16 +17,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 import evdev
+import package
 from emulated_usb import CROSS, DUALSENSE, KEYBOARD, UsbDevice, dualsense_report
 from evdev import ecodes as e
 
-APP, SYSTEM, USER = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
+DEB, USER = Path(sys.argv[1]).resolve(), sys.argv[2]
 # Logged in nowhere, like a service or somebody over SSH.
 STRANGER = "daemon"
 HOME = Path(pwd.getpwnam(USER).pw_dir)
 LOG = HOME / ".cache/ControllerMagic/app.log"
 SETTINGS = HOME / ".config/ControllerMagic/settings.json"
-INSTALLED = Path("/usr/lib/controller-magic")
 UNIT = "controller-magic-pad.service"
 SESSION, APP_UNIT = "controller-magic-test-session", "controller-magic-test"
 DEVICE_NAME = "Controller Magic"
@@ -79,25 +78,10 @@ def in_session(*command: str) -> subprocess.CompletedProcess[str]:
     return run("systemd-run", f"--machine={USER}@.host", "--user", "--quiet", "--wait", "--pipe", "--collect", *command)
 
 
-def install() -> None:
-    shutil.copytree(APP, INSTALLED, dirs_exist_ok=True)
-    for name, folder in {
-        "pad_hiding.py": INSTALLED,
-        UNIT: "/usr/lib/systemd/system",
-        "50-controller-magic.rules": "/usr/share/polkit-1/rules.d",
-        "70-controller-magic-uinput.rules": "/usr/lib/udev/rules.d",
-    }.items():
-        shutil.copy(SYSTEM / name, folder)
-    shutil.copy(SYSTEM / "controller-magic.sysusers", "/usr/lib/sysusers.d/controller-magic.conf")
-    # What git and the copy from Windows made of the modes.
-    for path in [INSTALLED, *INSTALLED.rglob("*")]:
-        path.chmod(0o755 if path.is_dir() or path.name == "controller-magic" else 0o644)
+def allow_like_steam() -> None:
     STEAM_RULE.parent.mkdir(parents=True, exist_ok=True)
     STEAM_RULE.write_text('KERNEL=="hidraw*", ATTRS{idVendor}=="054c", MODE="0660", TAG+="uaccess"\n', encoding="utf-8")
-    for command in (["systemd-sysusers"], ["systemctl", "daemon-reload"], ["systemctl", "restart", "polkit"],
-                    ["udevadm", "control", "--reload"], ["modprobe", "uinput"],
-                    ["udevadm", "trigger", "--settle", "/sys/class/misc/uinput"]):
-        subprocess.run(command, check=True)
+    subprocess.run(["udevadm", "control", "--reload"], check=True)
 
 
 def log_in() -> None:
@@ -112,9 +96,15 @@ def log_in() -> None:
 
 
 def start_app() -> None:
+    # Until its last process ends, like the unit GNOME makes for a program that starts at login: Restart makes a new one.
     subprocess.run(["systemd-run", f"--machine={USER}@.host", "--user", "--quiet", "--collect", f"--unit={APP_UNIT}",
+                    "-p", "ExitType=cgroup",
                     "-E", f"XDG_CONFIG_HOME={HOME}/.config", "-E", f"XDG_CACHE_HOME={HOME}/.cache",
-                    str(INSTALLED / "controller-magic")], check=True)
+                    "/usr/bin/controller-magic"], check=True)
+
+
+def app_processes() -> list[str]:
+    return run("pgrep", "-u", USER, "-f", "^/usr/(bin|lib/controller-magic)/controller-magic").stdout.split()
 
 
 def signal_app(name: str) -> None:
@@ -128,7 +118,7 @@ def signal_reader(name: str) -> None:
 
 def fail_next_restore() -> None:
     """Puts a script in the place of pad_hiding.py that fails once and puts the real one back."""
-    script = INSTALLED / "pad_hiding.py"
+    script = package.FOLDER / "pad_hiding.py"
     real = script.with_suffix(".real")
     script.rename(real)
     script.write_text(f"import os\nos.replace({str(real)!r}, {str(script)!r})\nraise SystemExit('made to fail')\n", encoding="utf-8")
@@ -266,18 +256,57 @@ def check_hiding(pad: UsbDevice, keyboard: UsbDevice) -> None:
         subprocess.run(["systemctl", "stop", UNIT], check=True)
         check(f"stopped {delay} s into hiding, the pad is still there", wait_for(lambda: is_open(pad)))
 
+
+def check_leaving(pad: UsbDevice) -> None:
     start_app()
     wait_for(lambda: is_closed(pad))
     subprocess.run(["systemctl", "stop", SESSION], check=True)
     timed("when the user leaves the computer, the reader ends", lambda: not is_active())
     check("and nothing of it is left", wait_for(lambda: not RECORD.exists() and not RULE.exists()))
+    signal_app("TERM")
+    wait_for(lambda: not app_processes())
+
+
+def check_installed() -> None:
+    check("only root can change what the package installed", not (writable := package.writable_by_others()), writable)
+    check("no library is missing", not (missing := package.missing_libraries()), missing)
+    entry = "/usr/share/applications/io.github.gravenuance.ControllerMagic.desktop"
+    check("the entry in the app menu is valid", not (complaints := run("desktop-file-validate", entry).stdout), complaints)
+
+
+def check_update(pad: UsbDevice) -> None:
+    start_app()
+    wait_for(lambda: is_closed(pad))
+    before = app_processes()
+    package.apt("install", str(package.newer(DEB)))
+    check("an update installs over the running app", package.version() == "99.0.0")
+    timed("which starts again by itself", lambda: len(now := app_processes()) == 1 and now != before)
+    timed("and hides the pad", lambda: is_closed(pad))
+    check("and reads it", wait_for(lambda: clicks(pad)))
+    signal_app("TERM")
+    wait_for(lambda: is_open(pad) and not is_active())
+
+
+def check_removal(pad: UsbDevice, files_before: set[str]) -> None:
+    start_app()
+    wait_for(lambda: is_closed(pad))
+    package.apt("remove", package.NAME)
+    check("removing the package ends the app", not app_processes(), app_processes())
+    check("and gives the pad back", wait_for(lambda: is_open(pad)))
+    leftovers = sorted(package.system_files() - files_before)
+    check("and leaves no file behind", not leftovers, leftovers)
+    check("nor its user", not package.has_service_user())
+    check("nor the way to make a virtual mouse", not readable([Path("/dev/uinput")]))
 
 
 def main() -> int:
     pad = UsbDevice(0x054C, 0x0CE6, "DualSense Wireless Controller", DUALSENSE, dualsense_report())
     keyboard = UsbDevice(0x1209, 0x0001, "Test Keyboard", KEYBOARD, bytes(8))
+    files_before = package.system_files()
     try:
-        install()
+        package.apt("install", str(DEB))
+        check_installed()
+        allow_like_steam()
         log_in()
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS.write_text(json.dumps({"UseHidHide": True}), encoding="utf-8")
@@ -286,6 +315,10 @@ def main() -> int:
         keyboard.plug_in()
         wait_for(lambda: pad.nodes() and keyboard.nodes())
         check_hiding(pad, keyboard)
+        check_update(pad)
+        check_leaving(pad)
+        log_in()
+        check_removal(pad, files_before)
     finally:
         run("systemctl", f"--machine={USER}@.host", "--user", "stop", APP_UNIT)
         run("systemctl", "stop", UNIT, SESSION)

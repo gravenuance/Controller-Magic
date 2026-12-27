@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs as root before the files go, for a removal and an update.
+set -e
+[ -d /run/systemd/system ] || exit 0
+
+copies() {
+    find /proc/[0-9]* -maxdepth 1 -name exe -lname '/usr/lib/controller-magic/controller-magic*' -printf '%h\n' 2>/dev/null
+}
+
+# Before the service, which a running app would start again.
+if [ "$1" = remove ]; then
+    copies | while read -r process; do
+        kill -TERM "${process#/proc/}" || true
+    done
+    tries=0
+    while [ -n "$(copies)" ] && [ "$tries" -lt 100 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    # The access our udev rule gave stays otherwise. If another package's rule gives it too, postrm brings it back.
+    setfacl -b /dev/uinput || true
+fi
+
+# Gives hidden controllers back, with the files that hid them.
+systemctl stop controller-magic-pad.service || true

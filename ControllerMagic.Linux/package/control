@@ -1,0 +1,11 @@
+Package: controller-magic
+Architecture: amd64
+Maintainer: gravenuance <gravenuance@users.noreply.github.com>
+Section: utils
+Priority: optional
+Homepage: https://github.com/gravenuance/Controller-Magic
+Depends: acl, kmod, libc6, libfontconfig1, libgcc-s1, libice6, libsm6, libstdc++6, libx11-6, libxcursor1, libxext6, libxi6, libxrandr2, passwd, polkitd, pulseaudio-utils, python3, systemd, udev, zlib1g
+Description: turn a controller into a mouse, keyboard, and media remote
+ Controller Magic lets an Xbox, PlayStation, Nintendo or other controller move
+ the cursor, scroll, type on an on-screen keyboard, and change the volume and
+ sound output. It runs behind a tray icon and stands down for full-screen games.

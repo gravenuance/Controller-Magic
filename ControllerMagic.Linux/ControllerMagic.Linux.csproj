@@ -13,8 +13,6 @@
 
     <Product>Controller Magic</Product>
     <Description>Turn a controller into a mouse, keyboard, and media remote.</Description>
-    <!-- Not released yet; docs/adr/0004-shared-core-for-linux.md. -->
-    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,5 +39,19 @@
   <ItemGroup>
     <ProjectReference Include="..\ControllerMagic.Core\ControllerMagic.Core.csproj" />
   </ItemGroup>
+
+  <!-- What the bundled libraries' own packages say about the code inside them; THIRD-PARTY-NOTICES.txt has the
+       rest. SkiaSharp's and HarfBuzzSharp's are the same file. -->
+  <Target Name="PublishNotices" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <_Runtime Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_SkiaLibrary Include="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'SkiaSharp.NativeAssets.Linux'" />
+      <_Notices Include="THIRD-PARTY-NOTICES.txt" RelativePath="notices/THIRD-PARTY-NOTICES.txt" />
+      <_Notices Include="Assets/THIRD-PARTY-NOTICES.txt" RelativePath="notices/fonts-and-icons.txt" />
+      <_Notices Include="@(_Runtime->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" RelativePath="notices/dotnet.txt" />
+      <_Notices Include="@(_SkiaLibrary->'%(RootDir)%(Directory)../../../THIRD-PARTY-NOTICES.txt')" RelativePath="notices/skiasharp.txt" />
+      <ResolvedFileToPublish Include="@(_Notices->'%(FullPath)')" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

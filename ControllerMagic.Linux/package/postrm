@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs as root after the files are gone. Leaves nothing but what the app keeps in each user's home folder.
+set -e
+[ "$1" = remove ] || [ "$1" = purge ] || exit 0
+
+# Only a log is in there, and nothing else belongs to the user.
+rm -rf /var/cache/controller-magic
+if getent passwd controllermagic >/dev/null; then
+    userdel controllermagic
+fi
+
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload || true
+udevadm control --reload || true
+udevadm trigger --settle /sys/class/misc/uinput || true

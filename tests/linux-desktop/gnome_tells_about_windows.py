@@ -1,10 +1,10 @@
-"""Runs the published Linux app and its GNOME Shell extension in a real GNOME Shell with two screens, and checks what
+"""Runs the installed Linux app and its GNOME Shell extension in a real GNOME Shell with two screens, and checks what
 the app makes of the windows there: fullscreen ones, ones opened from the dock, and the screen the cursor is on.
+Then it opens Settings by starting the app again from its icon.
 
 Needs what pad_drives_desktop.py needs, except for the sound server, and gnome-shell 50 with Ubuntu's dock, xwayland
-and GTK 4 for Python. It installs the app and the extension where the package puts them, so run it only in a throwaway
-system:
-    python3 gnome_tells_about_windows.py <the published app's folder> <the extension's folder> <a normal user>
+and GTK 4 for Python. Install the package first, in a throwaway system:
+    python3 gnome_tells_about_windows.py <a normal user>
 Exits 0 when every check holds.
 """
 import json
@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-PUBLISHED, EXTENSION, USER = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
+USER = sys.argv[1]
 INSTALLED = Path("/usr/lib/controller-magic/controller-magic")
 UUID = "controller-magic@gravenuance.github.io"
 
@@ -108,13 +108,6 @@ def point_at(place: tuple[int, int]) -> None:
 def click() -> None:
     js("testMouse.notify_button(global.get_current_time() * 1000, 1, 1);")
     js("testMouse.notify_button(global.get_current_time() * 1000, 1, 0);")
-
-
-def install() -> None:
-    shutil.copytree(PUBLISHED, INSTALLED.parent)
-    shutil.copytree(EXTENSION, Path("/usr/share/gnome-shell/extensions") / UUID)
-    subprocess.run(["chmod", "-R", "a+rX", INSTALLED.parent, f"/usr/share/gnome-shell/extensions/{UUID}"], check=True)
-    INSTALLED.chmod(0o755)
 
 
 def start_gnome() -> list[subprocess.Popen[bytes]]:
@@ -280,8 +273,24 @@ def check_turning_off(pad: UInput) -> None:
     stop_app(app)
 
 
+def check_app_icon() -> None:
+    """What a click on the app's icon in the app grid does, for a running copy without a window."""
+    def front() -> object:
+        return js("""const window = global.display.focus_window;
+                     return window && [window.get_title(),
+                                       imports.gi.Shell.WindowTracker.get_default().get_window_app(window)?.get_id() ?? null];""")
+
+    app = start_app()
+    logged_times("ShellExtension: connected", 4)
+    bring_up("docked")
+    js(f"imports.gi.Shell.AppSystem.get_default().lookup_app('{INTERFACE}.desktop').activate();")
+    check("a click on the app's icon opens Settings in front, under the app's own name",
+          becomes(front, [pads.WINDOW, f"{INTERFACE}.desktop"]), front())
+    check("without a second copy", becomes(lambda: pads.copies(), [str(app.pid)]), pads.copies())
+    stop_app(app)
+
+
 def main() -> None:
-    install()
     pads.give_access()
     servers = start_gnome()
     check("the extension is off at first", not enabled())
@@ -299,6 +308,7 @@ def main() -> None:
     stop_app(app)
     check_impostor()
     check_turning_off(pad)
+    check_app_icon()
 
     log = pads.LOG.read_text(encoding="utf-8")
     print(log, flush=True)

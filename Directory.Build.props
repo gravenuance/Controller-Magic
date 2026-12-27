@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <!-- Both apps are released together, under the tag v<this>. -->
+    <Version>1.16.1</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <NeutralLanguage>en</NeutralLanguage>

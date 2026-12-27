@@ -5,6 +5,8 @@
 
 # Installed on Linux as they are, also from a copy made on Windows.
 ControllerMagic.Linux/system/* text eol=lf
+ControllerMagic.Linux/package/* text eol=lf
+ControllerMagic.Linux/gnome-shell/** text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.
