@@ -1,0 +1,13 @@
+// Whoever is logged in and active at the computer may hide the controllers and give them back without a password.
+// Goes to /usr/share/polkit-1/rules.d; docs/adr/0007-hiding-a-pad-on-linux.md has the reasons.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units"
+        && action.lookup("unit") === "controller-magic-pad.service"
+        && (action.lookup("verb") === "start" || action.lookup("verb") === "stop")
+        // A unit the caller makes up under this name would run its commands as root.
+        && !/transient/.test(action.lookup("polkit.message"))
+        && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

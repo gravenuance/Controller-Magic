@@ -117,35 +117,28 @@ Still to be seen on a real desktop: Steam and Proton games, and locking and unlo
 
 ### Hiding a pad on Linux
 
-Hiding works on Ubuntu 26.04 without a driver of our own. In a proof of concept on 2026-12-26, the steps below hid a real DualSense on USB from a normal user's programs, while a reader of ours kept the pad. It ran in WSL, so Steam itself hasn't been tried yet, and a test rule stood in for the access a desktop login gives the user. Virtual Xbox pads were hidden with the same kind of rule plus `udevadm trigger`, which leaves connections that are already open working.
+"Hide from other apps" runs `controller-magic-pad.service`; ADR 0007 has the design and its reasons. While it runs, only its own process can open a controller, and the app gets the controller's state from there. The parts are in `ControllerMagic.Linux/system`:
 
-The device nodes are handed to a system group, `controllermagic`, which the installer has to create (`groupadd --system`). The app's pad reader runs in that group and the user's account must not be in it, or Steam would keep its access. Hiding takes root and three steps:
+- **`pad_hiding.py`** (root) writes a udev rule to `/run/udev/rules.d` that hands every controller's device files to the system group `controllermagic`. Then it unbinds each controller from its driver and binds it again. The kernel drops every open connection with that, so a program that was already reading loses the pad. Restoring deletes the rule and does the same. `/run/controller-magic-hiding` lists the controllers until all of them are back; while it is still there after a stop, the app starts and stops the service again. A reboot clears `/run`.
+- **The rule asks the script** whether a device is a controller. The first application in its HID descriptor decides, since the raw node of a PlayStation pad can appear before its input devices. A device without a descriptor, such as an Xbox pad on USB, is judged by its buttons.
+- **The pad reader** is `controller-magic --read-pads`, run by systemd as the user `controllermagic`. No person may be in that group, or Steam would keep its access.
+- **`50-controller-magic.rules`** (polkit) lets the user at the computer start and stop the service.
 
-1. Write this rule to `/run/udev/rules.d/72-controllermagic-hide.rules`, creating the folder if it is missing. This example matches every USB DualSense, by the HID parent's name:
+`tests/linux-desktop/pad_is_hidden.py` checks all of it with an emulated USB DualSense, in CI with the kernel's own PlayStation driver. Hiding took about 1 second there, and giving the pad back half a second.
 
-   ```
-   ACTION!="remove", SUBSYSTEM=="input|hidraw", KERNEL=="event*|js*|hidraw*", KERNELS=="0003:054C:0CE6.*", TAG-="uaccess", OWNER:="root", GROUP:="controllermagic", MODE:="0660", RUN:="/usr/bin/setfacl -b $devnode"
-   ```
-
-2. Run `udevadm control --reload`.
-3. Unbind the pad from its HID driver and bind it again, through `unbind` and `bind` in the driver's sysfs folder. The kernel then drops every open connection, so a program that was already reading the pad loses it.
-
-Restoring deletes the rule and repeats steps 2 and 3. Nothing has to keep running while a pad is hidden. It stays hidden when it is unplugged and plugged in again, and a reboot clears `/run`.
-
-What to avoid. The first point wasn't tested, the rest come from the tests:
+What to avoid. The first point wasn't tested, the rest come from tests:
 
 - **`EVIOCGRAB` isn't enough.** It stops other readers of the input device but not of the hidraw node, which Steam's own udev rules open for PlayStation and Nintendo pads.
-- **`RUN` has to be final (`:=`).** With `RUN+=`, later rules could still match the `uaccess` tag that this rule had removed. The test's stand-in rule gave the user access back 18 of 20 times on the hidraw node, 20 of 20 on the joystick node and 0 of 20 on the event node. Ubuntu's own `73-seat-late.rules` matched and queued its step too. With `RUN:=` it was 0 of 20 on all three.
-- **Permissions alone don't close a connection.** Without step 3, a program that ignores udev events keeps reading until the pad reconnects.
+- **`RUN` has to be final (`:=`).** With `RUN+=`, later rules could still match the `uaccess` tag that this rule had removed, and gave the user access back 18 of 20 times on the hidraw node.
+- **Permissions alone don't close a connection.** Without the reconnect, a program that ignores udev events keeps reading until the pad is plugged in again.
 - **Don't recreate device nodes by hand.** The kernel doesn't delete a node it didn't make, so it outlives the pad and blocks its return.
-- **Don't match `hidrawN`.** The number can change when a pad reconnects while its old node is still open. Telling two identical pads apart needs the USB port or the Bluetooth address.
+- **polkit's JavaScript is old.** Its arrays have no `includes`, for example, and a rule that fails only shows in polkit's log.
 
 InputPlumber was considered and rejected: it offers other programs a virtual pad, which Steam would see too, and it is GPL-3.0.
 
-**Go for the next step**, a test on a real desktop from a live USB stick. It has to answer what WSL can't:
+**Still open,** because it takes a real desktop with real controllers:
 
 - Whether Steam loses the pad, and the Guide button no longer opens Big Picture.
-- Whether hiding holds against the access a real desktop login gives, also after locking the screen, switching users and sleep.
-- Whether step 3 works over Bluetooth, and with the kernel's `hid-playstation` and `hid-nintendo` drivers. WSL used `hid-generic`.
-- Whether a game that is already fullscreen sees the pad drop out when it gets it back, since each hide or restore reconnects the pad.
-- How to do step 3 for Xbox pads on USB. Their `xpad` driver is a USB driver, not a HID one.
+- Whether hiding holds after locking the screen, switching users and sleep.
+- Bluetooth, and the kernel's `hid-nintendo` and `xpad` drivers.
+- Whether a game that is already in full screen copes with the pad reconnecting when it gets it back.

@@ -17,6 +17,7 @@
         private readonly TaskbarClickFollower _taskbarFollower;
         private readonly SoundOutputCycler _soundOutputs;
         private readonly VolumeStepper _volume;
+        private readonly Func<IPadReader> _createPadReader;
         private readonly Func<IPollPacer> _createPacer;
 
         public ControllerPoller(PollerPlatform platform)
@@ -28,6 +29,7 @@
             _taskbarFollower = new TaskbarClickFollower(TimeProvider.System, platform.Windows);
             _soundOutputs = new SoundOutputCycler(platform.SoundOutputs);
             _volume = new VolumeStepper(platform.Volume);
+            _createPadReader = platform.CreatePadReader;
             _createPacer = platform.CreatePacer;
         }
 
@@ -142,7 +144,7 @@
 
             // Constructed and used only on this thread: SDL's event queue is meant to be pumped
             // consistently from a single thread for its whole lifetime.
-            using var sdlPadReader = new Sdl3PadReader(TimeProvider.System);
+            using var padReader = _createPadReader();
             using var pacer = _createPacer();
 
             try
@@ -152,7 +154,7 @@
                     int sleepMs;
                     try
                     {
-                        sleepMs = RunTick(sdlPadReader);
+                        sleepMs = RunTick(padReader);
                     }
                     catch (Exception ex)
                     {
@@ -191,21 +193,21 @@
         private bool _padPresent;
 
         // Returns how long to wait before the next tick.
-        private int RunTick(Sdl3PadReader sdlPadReader)
+        private int RunTick(IPadReader padReader)
         {
             if (StandDownIfPaused() is { } pausedSleepMs)
             {
-                sdlPadReader.ReleaseLightbar();
+                padReader.ReleaseLightbar();
                 return pausedSleepMs;
             }
 
             bool blockedFullscreen = (_padPresent || _passthrough.HidesPad) && _fullscreen.IsBlocked();
             _passthrough.SetFullscreenSuspended(blockedFullscreen);
-            var mode = ControllerLights.ComputeMode(blockedFullscreen, _keyboardMode, sdlPadReader.Battery);
+            var mode = ControllerLights.ComputeMode(blockedFullscreen, _keyboardMode, padReader.Battery);
             if (ControllerLights.LightbarFor(mode) is { } lightbar)
-                sdlPadReader.SetLightbar(lightbar);
+                padReader.SetLightbar(lightbar);
             else
-                sdlPadReader.ReleaseLightbar();
+                padReader.ReleaseLightbar();
 
             if (blockedFullscreen)
             {
@@ -215,18 +217,18 @@
                 return FullscreenPollIntervalMs;
             }
 
-            sdlPadReader.PumpEvents();
-            sdlPadReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
+            padReader.PumpEvents();
+            padReader.SetPlayerLights(ControllerLights.PlayerLightsOff);
 
             var thresholds = new IdleThresholds(StickDeadZone, ScrollDeadZone);
-            bool gotPad = sdlPadReader.TryGetLatest(out var pad);
+            bool gotPad = padReader.TryGetLatest(out var pad);
 
             IsControllerConnected = gotPad;
-            _openPads = sdlPadReader.Connections;
-            TrackConnection(sdlPadReader.ActiveConnection);
+            _openPads = padReader.Connections;
+            TrackConnection(padReader.ActiveConnection);
 
             if (gotPad)
-                _idlePowerOff.Observe(pad, sdlPadReader.BluetoothAddress, thresholds, TimeSpan.FromMinutes(AppSettings.Instance.ControllerIdleOffMinutes));
+                _idlePowerOff.Observe(pad, padReader.BluetoothAddress, thresholds, TimeSpan.FromMinutes(AppSettings.Instance.ControllerIdleOffMinutes));
 
             // A pad that arrives while a game is fullscreen must be left to the game from its first tick.
             if (gotPad && !_padPresent && _fullscreen.IsBlocked())
@@ -241,7 +243,7 @@
             bool padInUse = gotPad && IdlePowerOff.IsActive(pad, thresholds);
 
             // Input that resumes after a dropout must not replay held buttons as fresh presses.
-            if (gotPad && !sdlPadReader.ReportsStopped)
+            if (gotPad && !padReader.ReportsStopped)
             {
                 pad.Buttons = FilterButtons(pad.Buttons);
 

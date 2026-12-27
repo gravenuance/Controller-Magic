@@ -15,6 +15,7 @@ internal static class WindowsPoller
             new HidHideBridge(), TimeProvider.System, () => AppSettings.Instance.UseHidHide,
             action => Task.Run(action), DriverDependency.Detect,
             ResourceUsageMonitor.GetUserObjectCount, ResourceUsageMonitor.LogSnapshot),
+        CreatePadReader = () => new Sdl3PadReader(TimeProvider.System),
         CreatePacer = () => new PollPacer(),
     });
 }

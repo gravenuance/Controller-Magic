@@ -76,3 +76,11 @@ jobs:
         run: |
           sudo useradd --create-home gnome-tester
           sudo /usr/bin/python3 tests/linux-desktop/gnome_tells_about_windows.py "$RUNNER_TEMP/app" ControllerMagic.Linux/gnome-shell/* gnome-tester
+
+      # Last, as it installs the app into the system.
+      - name: Hide an emulated USB pad from the user's programs
+        run: |
+          /usr/bin/python3 -m unittest discover -s tests/linux-desktop
+          sudo modprobe vhci-hcd || sudo apt-get install -qy "linux-modules-extra-$(uname -r)"
+          sudo useradd --create-home hiding-tester
+          sudo /usr/bin/python3 tests/linux-desktop/pad_is_hidden.py "$RUNNER_TEMP/app" ControllerMagic.Linux/system hiding-tester

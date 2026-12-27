@@ -218,9 +218,9 @@ public sealed class OverlayTests : IDisposable
 
         var log = new AppLog(Path.Combine(_dir, "app.log"), TimeProvider.System);
         using var store = new SettingsStore(Path.Combine(_dir, "settings.json"), legacyPath: null, TimeProvider.System, log);
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension(), new PadHiding());
         using var ui = new DesktopUi(
-            store.Load(), poller, new Autostart(_dir, "/opt/controller-magic", log), _ => { }, _screen, new FakeShellExtension());
+            store.Load(), poller, new Autostart(_dir, "/opt/controller-magic", log), new PadHiding(), _ => { }, _screen, new FakeShellExtension());
 
         PressLeftStick(poller);
         var wheel = ui.Wheel!;

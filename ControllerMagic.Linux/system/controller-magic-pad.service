@@ -1,0 +1,48 @@
+# While this runs, controllers are hidden from the user's programs, and Controller Magic gets them from here.
+# The app starts and stops it; never enable it. docs/adr/0007-hiding-a-pad-on-linux.md has the reasons.
+[Unit]
+Description=Controller Magic pad reader
+# A game going in and out of full screen starts and stops this as often as it likes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStartPre=+/usr/bin/python3 -I /usr/lib/controller-magic/pad_hiding.py hide
+ExecStart=/usr/lib/controller-magic/controller-magic --read-pads
+# Runs however the reader ended, also when hiding failed.
+ExecStopPost=+/usr/bin/python3 -I /usr/lib/controller-magic/pad_hiding.py restore
+# Far more than pad_hiding.py needs: killed halfway, it leaves a pad without its driver until the next run.
+TimeoutStartSec=30
+TimeoutStopSec=30
+
+User=controllermagic
+Group=controllermagic
+RuntimeDirectory=controller-magic
+CacheDirectory=controller-magic
+Environment=CONTROLLERMAGIC_CACHE_DIR=/var/cache/controller-magic
+
+# Input devices only: no other device, no network, no way to change the system.
+DevicePolicy=closed
+DeviceAllow=char-input rw
+DeviceAllow=char-hidraw rw
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

@@ -1,0 +1,2 @@
+# Runs the pad reader. Never add a person to its group: their programs could then read hidden controllers.
+u controllermagic - "Controller Magic pad reader"
