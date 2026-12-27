@@ -33,10 +33,12 @@ internal abstract class OverlayWindow : Window
 
     protected override Type StyleKeyOverride => typeof(Window);
 
-    // Shows it on top, in the middle of the screen with the cursor or that far above its bottom.
-    protected void ShowOnCursorsScreen(double? aboveBottom = null)
+    // Shows it on top, in the middle of the screen with that name or that far above its bottom. Without a
+    // name, the cursor's position decides.
+    protected void ShowOnScreen(string? name, double? aboveBottom = null)
     {
-        var screen = Screens.ScreenFromPoint(_screen.CursorPosition) ?? Screens.Primary ?? Screens.All[0];
+        var screen = (name is null ? null : Screens.All.FirstOrDefault(candidate => candidate.DisplayName == name))
+            ?? Screens.ScreenFromPoint(_screen.CursorPosition) ?? Screens.Primary ?? Screens.All[0];
         var place = screen.WorkingArea.CenterRect(new PixelRect(PixelSize.FromSize(new Size(Width, Height), screen.Scaling)));
         Position = aboveBottom is { } margin
             ? place.Position.WithY(screen.WorkingArea.Bottom - (int)(margin * screen.Scaling) - place.Height)

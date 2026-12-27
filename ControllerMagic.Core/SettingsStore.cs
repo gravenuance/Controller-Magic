@@ -111,10 +111,13 @@ internal sealed class SettingsStore : IDisposable
     {
         var settings = LoadCore();
 
-        // Defaults standing in for a file that couldn't be used say nothing about whether startup was
-        // set up before, and first-run setup would register it against the user's saved choice.
+        // Defaults standing in for a file that couldn't be used say nothing about whether the first run
+        // was before, and its setup would go against the user's saved choice.
         if (IsReadOnly)
+        {
             settings.HasInitializedStartup = true;
+            settings.HasTurnedOnShellExtension = true;
+        }
 
         return settings;
     }

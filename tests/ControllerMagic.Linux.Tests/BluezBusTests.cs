@@ -12,28 +12,19 @@ public sealed class BluezBusTests : IDisposable
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
-    private readonly Process _bus;
-    private readonly string _address;
+    private readonly PrivateBus _bus = new();
     private Process? _bluez;
-
-    public BluezBusTests()
-    {
-        _bus = Process.Start(new ProcessStartInfo("/usr/bin/dbus-daemon", ["--session", "--nofork", "--print-address"]) { RedirectStandardOutput = true })!;
-        _address = _bus.StandardOutput.ReadLine() ?? throw new InvalidOperationException("dbus-daemon didn't start");
-    }
 
     public void Dispose()
     {
-        foreach (var process in new[] { _bluez, _bus })
-        {
-            process?.Kill();
-            process?.WaitForExit();
-            process?.Dispose();
-        }
+        _bluez?.Kill();
+        _bluez?.WaitForExit();
+        _bluez?.Dispose();
+        _bus.Dispose();
     }
 
     private string Busctl(IReadOnlyList<string> arguments) =>
-        SystemCommand.Run("/usr/bin/busctl", [$"--address={_address}", .. arguments], Patience);
+        SystemCommand.Run("/usr/bin/busctl", [$"--address={_bus.Address}", .. arguments], Patience);
 
     private void Mock(params string[] call) => Busctl(["call", "org.bluez", "/", "org.bluez.Mock", .. call]);
 
@@ -43,7 +34,7 @@ public sealed class BluezBusTests : IDisposable
     private void StartBluezWithPad()
     {
         var start = new ProcessStartInfo("/usr/bin/python3", ["-m", "dbusmock", "--system", "--template", "bluez5"]) { RedirectStandardOutput = true };
-        start.Environment["DBUS_SYSTEM_BUS_ADDRESS"] = _address;
+        start.Environment["DBUS_SYSTEM_BUS_ADDRESS"] = _bus.Address;
         _bluez = Process.Start(start)!;
         Assert.True(SpinWait.SpinUntil(IsBluezOnTheBus, Patience), "python-dbusmock didn't start");
         Mock("AddAdapter", "ss", "hci0", "desk");

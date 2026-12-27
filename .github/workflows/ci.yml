@@ -51,7 +51,7 @@ jobs:
       - name: Install what the Linux tests need
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends acl dbus libice6 libsm6 libxcursor1 libxi6 libxrandr2 pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev wireplumber x11-utils xvfb
+          sudo apt-get install -qy --no-install-recommends acl dbus gir1.2-gtk-4.0 gnome-shell gnome-shell-ubuntu-extensions libice6 libsm6 libxcursor1 libxi6 libxrandr2 pipewire pipewire-pulse psmisc pulseaudio-utils python3-dbusmock python3-evdev python3-gi wireplumber x11-utils xvfb xwayland
 
       # These also restore (locked, as CI=true) and build with warnings as errors.
       - name: Test the core (Release)
@@ -64,10 +64,15 @@ jobs:
       - name: Publish the Linux app
         run: dotnet publish ControllerMagic.Linux -c Release -r linux-x64 --self-contained -p:RestoreLockedMode=false -o "$RUNNER_TEMP/app"
 
-      # The script clears its user's folders, so it gets a user of its own.
+      # The scripts clear or fill their user's folders, so each gets a user of its own.
       - name: Drive the app with a virtual pad on a virtual desktop
         run: |
           sudo modprobe uinput
           sudo useradd --create-home tester
           sudo cp -r "$RUNNER_TEMP/app" /opt/controller-magic
           sudo /usr/bin/python3 tests/linux-desktop/pad_drives_desktop.py /opt/controller-magic/controller-magic tester
+
+      - name: Run the app and its extension in GNOME Shell
+        run: |
+          sudo useradd --create-home gnome-tester
+          sudo /usr/bin/python3 tests/linux-desktop/gnome_tells_about_windows.py "$RUNNER_TEMP/app" ControllerMagic.Linux/gnome-shell/* gnome-tester

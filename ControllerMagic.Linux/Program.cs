@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Tmds.DBus.Protocol;
 
 // libc is a system library; never look for it next to the app.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -93,9 +94,11 @@ internal static class Program
         var autostart = new Autostart(AppPaths.LinuxConfig(), Environment.ProcessPath!, log);
         autostart.Initialize(settings);
 
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer());
+        using var shell = new ShellExtension(DBusAddress.Session, log);
+        shell.Connect(settings);
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(device.Write, Thread.Sleep), new SoundServer(), shell);
         poller.Start();
-        using var ui = DesktopUi.TryStart(settings, poller, autostart, requests.Add, reporter, log);
+        using var ui = DesktopUi.TryStart(settings, poller, autostart, requests.Add, shell, reporter, log);
         var end = ui is null ? Serve(requests, poller, _ => { }, log) : ServeBeside(ui, requests, poller, log);
 
         poller.Stop();

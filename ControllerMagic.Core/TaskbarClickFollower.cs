@@ -12,18 +12,15 @@ internal enum WindowReadiness
 
 internal interface IDesktopWindows
 {
-    Point CursorPosition { get; }
-
     nint ForegroundWindow { get; }
 
-    // The taskbar on any monitor, or its thumbnail previews.
-    bool IsTaskbarAt(Point point);
-
-    nint MonitorAt(Point point);
+    // The monitor the cursor is on, or null when it isn't over a taskbar or its thumbnail previews.
+    nint? TaskbarMonitorUnderCursor();
 
     nint MonitorOf(nint window);
 
-    HashSet<nint> TopLevelWindows();
+    // Null when they can't be listed.
+    HashSet<nint>? TopLevelWindows();
 
     WindowReadiness Readiness(nint window);
 
@@ -33,7 +30,7 @@ internal interface IDesktopWindows
     void MoveToMonitor(nint window, nint monitor);
 }
 
-// Windows lets each app pick its own monitor, so a taskbar click on one screen can open or bring up
+// The desktop lets each app pick its own monitor, so a taskbar click on one screen can open or bring up
 // a window on another; this moves the windows a controller taskbar click brings up to the cursor's.
 internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows desktop)
 {
@@ -49,10 +46,11 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
         public required nint Monitor { get; init; }
         public required HashSet<nint> ExistingWindows { get; init; }
         public required nint PriorAppWindow { get; init; }
-        public nint LastForeground { get; set; }
+        public required nint LastForeground { get; set; }
     }
 
     private Armed? _armed;
+    private nint _foregroundAtLastTick;
     private nint _lastSeenForeground;
     private nint _lastAppForeground;
 
@@ -61,8 +59,7 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
     // A completed controller left click: on the taskbar it starts watching, anywhere else it stops.
     public void OnControllerClick()
     {
-        var cursor = desktop.CursorPosition;
-        if (!desktop.IsTaskbarAt(cursor))
+        if (desktop.TaskbarMonitorUnderCursor() is not { } monitor || desktop.TopLevelWindows() is not { } windows)
         {
             _armed = null;
             return;
@@ -71,15 +68,18 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
         _armed = new Armed
         {
             Since = clock.GetTimestamp(),
-            Monitor = desktop.MonitorAt(cursor),
-            ExistingWindows = desktop.TopLevelWindows(),
+            Monitor = monitor,
+            ExistingWindows = windows,
             PriorAppWindow = _lastAppForeground,
+            // From before the click: by now, what it brought up can be in front already.
+            LastForeground = _foregroundAtLastTick,
         };
     }
 
     public void Tick()
     {
         nint foreground = desktop.ForegroundWindow;
+        _foregroundAtLastTick = foreground;
         if (_armed == null)
         {
             TrackAppForeground(foreground);

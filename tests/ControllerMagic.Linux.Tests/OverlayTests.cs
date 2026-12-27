@@ -76,7 +76,7 @@ public sealed class OverlayTests : IDisposable
     {
         Assert.Equal([(wheel, false)], _screen.Floated);
 
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
 
         Assert.True(wheel.IsVisible);
         Assert.False(wheel.ShowActivated);
@@ -87,11 +87,11 @@ public sealed class OverlayTests : IDisposable
     [Fact]
     public Task Wheel_OpenedAgain_ComesBackToTheFront() => WithWheel(wheel =>
     {
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         wheel.HideWheel();
         Assert.False(wheel.IsVisible);
 
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
 
         Assert.True(wheel.IsVisible);
         Assert.Equal(2, _screen.InFront.Count);
@@ -100,7 +100,7 @@ public sealed class OverlayTests : IDisposable
     [Fact]
     public Task Wheel_ShowsTheKeysOfTheChosenLayer() => WithWheel(wheel =>
     {
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         Assert.Equal("ehgqtdyzalwocbiuvnmkspjrfx", Letters(wheel));
 
         _frame = NothingSelected with { Layer = 1 };
@@ -112,7 +112,7 @@ public sealed class OverlayTests : IDisposable
     [Fact]
     public Task Wheel_LightsTheSelectedKey() => WithWheel(wheel =>
     {
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         AssertClose(Color.FromRgb(20, 22, 27), ColourAt(wheel, 187, 201));
 
         _frame = OnT;
@@ -125,7 +125,7 @@ public sealed class OverlayTests : IDisposable
     [Fact]
     public Task TypedLetter_ShowsLargeInTheMiddle_AndFades() => WithWheel(wheel =>
     {
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         wheel.EchoKey('g');
         AssertClose(Color.FromRgb(232, 163, 61), ColourAt(wheel, 275, 300));
 
@@ -160,12 +160,12 @@ public sealed class OverlayTests : IDisposable
     public Task TypedLetter_IsGoneWhenTheWheelOpensAgain() => WithWheel(wheel =>
     {
         wheel.EchoKey('g');
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         Assert.False(Echo(wheel).IsVisible);
 
         wheel.EchoKey('g');
         wheel.HideWheel();
-        wheel.ShowWheel();
+        wheel.ShowWheel(null);
         After(wheel, 16);
 
         Assert.False(Echo(wheel).IsVisible);
@@ -176,7 +176,7 @@ public sealed class OverlayTests : IDisposable
     {
         Assert.Equal([(toast, false)], _screen.Floated);
 
-        toast.ShowMessage(SoundMessage.ForOutput(new SoundOutput("tv", "TV é")));
+        toast.ShowMessage(SoundMessage.ForOutput(new SoundOutput("tv", "TV é")), null);
 
         Assert.True(toast.IsVisible);
         Assert.False(toast.ShowActivated);
@@ -191,7 +191,7 @@ public sealed class OverlayTests : IDisposable
     {
         double WidthOf(SoundMessage message)
         {
-            toast.ShowMessage(message);
+            toast.ShowMessage(message, null);
             toast.UpdateLayout();
             return toast.GetVisualDescendants().OfType<Border>().Single(border => border.CornerRadius != default).Bounds.Width;
         }
@@ -218,9 +218,9 @@ public sealed class OverlayTests : IDisposable
 
         var log = new AppLog(Path.Combine(_dir, "app.log"), TimeProvider.System);
         using var store = new SettingsStore(Path.Combine(_dir, "settings.json"), legacyPath: null, TimeProvider.System, log);
-        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer());
+        using var poller = LinuxPoller.Create(new UinputDesktopInput(_ => { }, _ => { }), new SoundServer(), new FakeShellExtension());
         using var ui = new DesktopUi(
-            store.Load(), poller, new Autostart(_dir, "/opt/controller-magic", log), _ => { }, _screen);
+            store.Load(), poller, new Autostart(_dir, "/opt/controller-magic", log), _ => { }, _screen, new FakeShellExtension());
 
         PressLeftStick(poller);
         var wheel = ui.Wheel!;

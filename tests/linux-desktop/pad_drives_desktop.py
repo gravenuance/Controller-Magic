@@ -77,7 +77,9 @@ def logged(text: str) -> bool:
 def give_access() -> None:
     """Stands in for the access a desktop login or the installer gives the user."""
     RULE.parent.mkdir(parents=True, exist_ok=True)
-    RULE.write_text(f'KERNEL=="event*", SUBSYSTEM=="input", ATTRS{{name}}=="{PAD_NAME}", OWNER="{USER}"\n')
+    # uinput too, as udev puts back its permissions when another system on the same kernel starts.
+    RULE.write_text(f'KERNEL=="event*", SUBSYSTEM=="input", ATTRS{{name}}=="{PAD_NAME}", OWNER="{USER}"\n'
+                    f'KERNEL=="uinput", OWNER="{USER}"\n')
     subprocess.run(["udevadm", "control", "--reload"], check=True)
     subprocess.run(["setfacl", "-m", f"u:{USER}:rw", "/dev/uinput"], check=True)
 
@@ -501,6 +503,8 @@ def main() -> None:
         shutil.rmtree(HOME / folder, ignore_errors=True)
     before = files_at_home()
 
+    # An earlier run can have left its access.
+    shutil.chown("/dev/uinput", "root", "root")
     subprocess.run(["setfacl", "-b", "/dev/uinput"], check=True)
     refused = start()
     check("without access to uinput it says so and exits", refused.wait(WAIT) == 1)
@@ -566,6 +570,7 @@ def main() -> None:
         server.terminate()
 
 
-main()
-print(f"{len(failures)} failed" if failures else "All checks passed")
-sys.exit(1 if failures else 0)
+if __name__ == "__main__":
+    main()
+    print(f"{len(failures)} failed" if failures else "All checks passed")
+    sys.exit(1 if failures else 0)

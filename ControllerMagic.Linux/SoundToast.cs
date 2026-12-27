@@ -61,13 +61,13 @@ internal sealed class SoundToast : OverlayWindow
     }
 
     // Restarts the countdown if already shown.
-    public void ShowMessage(SoundMessage message)
+    public void ShowMessage(SoundMessage message, string? screenName)
     {
         _icon.Data = ControllerMagic.Icon.Find(message.Icon.ToString());
         _text.Text = message.Text;
         _widest.Text = message.WidestText;
 
-        ShowOnCursorsScreen(aboveBottom: ToastLook.BottomMargin - ShadowMargin);
+        ShowOnScreen(screenName, aboveBottom: ToastLook.BottomMargin - ShadowMargin);
         _hideTimer.Stop();
         _hideTimer.Start();
     }
