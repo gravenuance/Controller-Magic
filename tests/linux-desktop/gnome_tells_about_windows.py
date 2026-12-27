@@ -272,7 +272,7 @@ def main() -> None:
     check("the extension is off at first", not enabled())
     app = start_app()
     pad = pads.plug()
-    check("the app's first start turns it on", logged("ShellExtension: turned on") and enabled())
+    check("the app's first start turns it on", logged("ShellExtension: turned on") and bool(wait_for(enabled)))
     check("and it answers", logged("ShellExtension: connected"))
     device = pads.find_device()
     # Until the pad is found.
