@@ -11,7 +11,8 @@ FOLDER = Path("/usr/lib/controller-magic")
 PROGRAM = FOLDER / "controller-magic"
 SERVICE_USER = "controllermagic"
 # Where apt and the system itself keep notes about any package.
-OTHERS_NOTES = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/systemd", "/var/cache/apt", "/var/log", "/var/tmp")
+OTHERS_NOTES = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/systemd", "/var/lib/logrotate", "/var/cache/apt", "/var/cache/man", "/var/log",
+                "/var/tmp")
 
 
 def apt(*arguments: str) -> None:
