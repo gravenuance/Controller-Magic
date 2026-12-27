@@ -162,6 +162,44 @@ public sealed class TaskbarClickFollowerTests
     }
 
     [Fact]
+    public void Tick_ClickedAppComesUpBeforeTheClickIsDealtWith_MovesIt()
+    {
+        Bring(OtherOpenApp, TimeSpan.Zero);
+        _desktop.ComesToTheFrontWhileListed = OpenApp;
+        ClickTaskbar();
+        Bring(OpenApp, TimeSpan.FromMilliseconds(8));
+
+        Assert.Equal([(OpenApp, CursorScreen)], _desktop.Moves);
+    }
+
+    // The focus as of the last tick, also when that tick was still following another click.
+    [Fact]
+    public void Tick_SecondClickOnTheTaskbar_StillLeavesTheAppInUseAlone()
+    {
+        ClickTaskbar();
+        Launch(NewApp, OtherScreen, TimeSpan.FromSeconds(1));
+        _desktop.MoveToMonitor(NewApp, OtherScreen);
+        _desktop.Moves.Clear();
+
+        ClickTaskbar();
+        Bring(NewApp, TimeSpan.FromMilliseconds(8));
+
+        Assert.Empty(_desktop.Moves);
+    }
+
+    // Every open window would pass for a launched one.
+    [Fact]
+    public void Tick_OpenWindowsUnknown_MovesNothing()
+    {
+        _desktop.WindowsCanBeListed = false;
+        ClickTaskbar();
+        Bring(OpenApp, TimeSpan.FromMilliseconds(50));
+
+        Assert.False(_follower.IsArmed);
+        Assert.Empty(_desktop.Moves);
+    }
+
+    [Fact]
     public void Tick_WindowStillRestoring_MovesItOnceShown()
     {
         _desktop.SetReadiness(OpenApp, WindowReadiness.NotYetShown);

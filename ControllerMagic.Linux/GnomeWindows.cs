@@ -43,7 +43,7 @@ internal sealed class GnomeDesktopWindows(IShellExtension shell) : IDesktopWindo
     // The desktop leaves a window alone that is already there.
     public nint MonitorOf(nint window) => shell.FocusOn(window)?.Monitor ?? UnknownMonitor;
 
-    public HashSet<nint> TopLevelWindows() => [.. shell.Windows().Keys];
+    public HashSet<nint>? TopLevelWindows() => shell.Windows() is { } windows ? [.. windows.Keys] : null;
 
     // A window that has the focus is on the screen.
     public WindowReadiness Readiness(nint window)
@@ -54,7 +54,7 @@ internal sealed class GnomeDesktopWindows(IShellExtension shell) : IDesktopWindo
         return focus.IsApp && focus.ProcessId != Environment.ProcessId ? WindowReadiness.Ready : WindowReadiness.NotAnAppWindow;
     }
 
-    public bool IsMinimized(nint window) => shell.Windows().GetValueOrDefault(window);
+    public bool IsMinimized(nint window) => shell.Windows()?.GetValueOrDefault(window) ?? false;
 
     public void MoveToMonitor(nint window, nint monitor) => shell.MoveToMonitor(window, (int)monitor);
 }

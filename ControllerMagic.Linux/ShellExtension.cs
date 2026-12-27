@@ -19,8 +19,8 @@ internal interface IShellExtension
     // Null when the extension isn't there or doesn't answer.
     CursorPlace? Cursor();
 
-    // Every app window, with whether it is minimized.
-    IReadOnlyDictionary<nint, bool> Windows();
+    // Every app window, with whether it is minimized. Null like Cursor.
+    IReadOnlyDictionary<nint, bool>? Windows();
 
     // Returns at once and logs a failure.
     void MoveToMonitor(nint window, int monitor);
@@ -131,7 +131,7 @@ internal sealed class ShellExtension(string? busAddress, AppLog log) : IShellExt
             return new CursorPlace(reader.ReadInt32(), reader.ReadString(), reader.ReadBool());
         }, out var place) ? place : null;
 
-    public IReadOnlyDictionary<nint, bool> Windows() =>
+    public IReadOnlyDictionary<nint, bool>? Windows() =>
         TryAsk("Windows", static (message, _) =>
         {
             var reader = message.GetBodyReader();
@@ -144,30 +144,35 @@ internal sealed class ShellExtension(string? busAddress, AppLog log) : IShellExt
             }
 
             return windows;
-        }, out var windows) ? windows : new Dictionary<nint, bool>();
+        }, out var windows) ? windows : null;
 
     // Waits for the answer: the poll thread needs it before it reads the pad again. Never on the windows' thread.
     private bool TryAsk<T>(string method, MessageValueReader<T> reader, [NotNullWhen(true)] out T? answer)
     {
         answer = default;
-        if (_bus is null || _focus is null)
+        var focus = _focus;
+        if (_bus is null || focus is null)
             return false;
 
+        var call = _bus.CallMethodAsync(CreateRequest(_bus, method), reader);
         try
         {
-            answer = _bus.CallMethodAsync(CreateRequest(_bus, method), reader).WaitAsync(Patience).GetAwaiter().GetResult()!;
+            answer = call.WaitAsync(Patience).GetAwaiter().GetResult()!;
             return true;
         }
         catch (DBusErrorReplyException ex)
         {
-            // Turned off, or the screen is locked. When it's back, it tells about the window in front first.
-            _focus = null;
+            // Turned off, or the screen is locked. When it's back, it tells about the window in front first,
+            // which can have happened by now.
+            Interlocked.CompareExchange(ref _focus, null, focus);
             log.Info($"ShellExtension: gone for now ({ex.ErrorName})");
             return false;
         }
         catch (Exception ex) when (ex is TimeoutException or DBusExceptionBase or ObjectDisposedException)
         {
             log.Warning($"ShellExtension: no answer to {method}", ex);
+            // Nobody waits for it any more, and a failure nobody looks at would be reported as a bug.
+            _ = call.ContinueWith(static late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             return false;
         }
     }

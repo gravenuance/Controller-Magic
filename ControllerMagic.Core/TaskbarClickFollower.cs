@@ -19,7 +19,8 @@ internal interface IDesktopWindows
 
     nint MonitorOf(nint window);
 
-    HashSet<nint> TopLevelWindows();
+    // Null when they can't be listed.
+    HashSet<nint>? TopLevelWindows();
 
     WindowReadiness Readiness(nint window);
 
@@ -49,6 +50,7 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
     }
 
     private Armed? _armed;
+    private nint _foregroundAtLastTick;
     private nint _lastSeenForeground;
     private nint _lastAppForeground;
 
@@ -57,7 +59,7 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
     // A completed controller left click: on the taskbar it starts watching, anywhere else it stops.
     public void OnControllerClick()
     {
-        if (desktop.TaskbarMonitorUnderCursor() is not { } monitor)
+        if (desktop.TaskbarMonitorUnderCursor() is not { } monitor || desktop.TopLevelWindows() is not { } windows)
         {
             _armed = null;
             return;
@@ -67,16 +69,17 @@ internal sealed class TaskbarClickFollower(TimeProvider clock, IDesktopWindows d
         {
             Since = clock.GetTimestamp(),
             Monitor = monitor,
-            ExistingWindows = desktop.TopLevelWindows(),
+            ExistingWindows = windows,
             PriorAppWindow = _lastAppForeground,
-            // Not brought up by this click.
-            LastForeground = desktop.ForegroundWindow,
+            // From before the click: by now, what it brought up can be in front already.
+            LastForeground = _foregroundAtLastTick,
         };
     }
 
     public void Tick()
     {
         nint foreground = desktop.ForegroundWindow;
+        _foregroundAtLastTick = foreground;
         if (_armed == null)
         {
             TrackAppForeground(foreground);

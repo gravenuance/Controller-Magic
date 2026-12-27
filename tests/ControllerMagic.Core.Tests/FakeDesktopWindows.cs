@@ -7,6 +7,8 @@ internal sealed class FakeDesktopWindows : IDesktopWindows
 
     public nint ForegroundWindow { get; set; }
     public nint? TaskbarUnderCursor { get; set; }
+    public bool WindowsCanBeListed { get; set; } = true;
+    public nint? ComesToTheFrontWhileListed { get; set; }
     public HashSet<nint> Minimized { get; } = [];
     public List<(nint Window, nint Screen)> Moves { get; } = [];
 
@@ -22,7 +24,11 @@ internal sealed class FakeDesktopWindows : IDesktopWindows
 
     public nint MonitorOf(nint window) => _screens[window];
 
-    public HashSet<nint> TopLevelWindows() => [.. _screens.Keys];
+    public HashSet<nint>? TopLevelWindows()
+    {
+        ForegroundWindow = ComesToTheFrontWhileListed ?? ForegroundWindow;
+        return WindowsCanBeListed ? [.. _screens.Keys] : null;
+    }
 
     public WindowReadiness Readiness(nint window) => _readiness[window];
 

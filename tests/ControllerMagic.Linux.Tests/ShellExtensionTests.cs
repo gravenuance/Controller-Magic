@@ -55,7 +55,7 @@ public sealed class ShellExtensionTests : IDisposable
 
         await AssertLogsAsync("this desktop isn't GNOME");
         Assert.Null(_extension.Cursor());
-        Assert.Empty(_extension.Windows());
+        Assert.Null(_extension.Windows());
         Assert.False(_settings.HasTurnedOnShellExtension);
     }
 
@@ -102,6 +102,7 @@ public sealed class ShellExtensionTests : IDisposable
         Assert.Equal(new FocusedWindow(7, 70, true, 1, true, "é", "firefox"), _extension.Focus);
 
         Assert.Null(_extension.Cursor());
+        Assert.Null(_extension.Windows());
 
         await AssertLogsAsync("no answer to Cursor");
         // It may answer the next time.

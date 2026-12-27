@@ -28,7 +28,8 @@ public sealed class GnomeWindowsTests
         Assert.Null(_foreground.ProcessName(0));
         Assert.Equal(0, _windows.ForegroundWindow);
         Assert.Null(_windows.TaskbarMonitorUnderCursor());
-        Assert.Empty(_windows.TopLevelWindows());
+        Assert.Null(_windows.TopLevelWindows());
+        Assert.False(_windows.IsMinimized(7));
     }
 
     [Fact]
@@ -97,10 +98,9 @@ public sealed class GnomeWindowsTests
     public void Windows_AreKnownWithTheirScreenAndWhetherTheyAreMinimized()
     {
         _shell.Focus = Editor;
-        _shell.Minimized[7] = false;
-        _shell.Minimized[8] = true;
+        _shell.Minimized = new() { [7] = false, [8] = true };
 
-        Assert.Equal([7, 8], _windows.TopLevelWindows().Order());
+        Assert.Equal([7, 8], _windows.TopLevelWindows()!.Order());
         Assert.False(_windows.IsMinimized(7));
         Assert.True(_windows.IsMinimized(8));
         Assert.False(_windows.IsMinimized(9));
