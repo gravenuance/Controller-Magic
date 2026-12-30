@@ -110,12 +110,7 @@ namespace ControllerMagic
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var border = new SolidBrush(ChipBorder);
-            int line = Px(1);
-            e.Graphics.FillRectangle(border, 0, 0, Width, line);
-            e.Graphics.FillRectangle(border, 0, Height - line, Width, line);
-            e.Graphics.FillRectangle(border, 0, 0, line, Height);
-            e.Graphics.FillRectangle(border, Width - line, 0, line, Height);
+            Dpi.DrawBorder(e.Graphics, Size, ChipBorder, LayoutDpi);
         }
 
         internal void AddItem(string item)

@@ -51,6 +51,7 @@
         // always-on-top window. Drawn first, so nothing of the previous open is seen.
         public void ShowKeyboard()
         {
+            _keyEcho.ScaleTo(LayoutDpi);
             _highlight.Reset(OverlayFrame.Of(_poller));
             Redraw();
             if (!Visible)

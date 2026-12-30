@@ -18,7 +18,8 @@ internal sealed class LayeredPicture : IDisposable
     private nint _section;
     private readonly nint _originalBitmap;
 
-    public LayeredPicture(Size size)
+    // Size is in screen pixels; the canvas is drawn on in 96 DPI pixels, scaled to the given DPI.
+    public LayeredPicture(Size size, int dpi = Dpi.Default)
     {
         _size = size;
         _dc = CreateCompatibleDC(0);
@@ -36,7 +37,10 @@ internal sealed class LayeredPicture : IDisposable
 
         _originalBitmap = SelectObject(_dc, _section);
         _pixels = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, bits);
+        // Fonts in points would otherwise follow the DPI of the screen the app started on.
+        _pixels.SetResolution(Dpi.Default, Dpi.Default);
         Canvas = Graphics.FromImage(_pixels);
+        Canvas.ScaleTransform((float)dpi / Dpi.Default, (float)dpi / Dpi.Default);
     }
 
     // Starts out fully transparent.

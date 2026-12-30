@@ -29,6 +29,22 @@ public class LayeredFormTests
         Assert.Equal(new Size(200, 200), window.Size);
     }
 
+    // Windows no longer stretches it on a scaled screen, so it sizes and scales its own picture.
+    [Theory]
+    [InlineData(120, 250)]
+    [InlineData(192, 400)]
+    [InlineData(96, 200)]
+    public void ForAScaledScreen_ItGrowsAndStillTakesItsPicture(int dpi, int side)
+    {
+        using var window = new Square();
+
+        window.ScaleTo(144);
+        window.ScaleTo(dpi);
+
+        Assert.Equal(new Size(side, side), window.Size);
+        Assert.True(window.Fill(Color.Red));
+    }
+
     // What the class says must stay unset: Windows then refuses the picture, and the window says so.
     [Fact]
     public void AWindowThatUsesOpacity_IsRefused()

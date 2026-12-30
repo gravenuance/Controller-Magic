@@ -41,6 +41,7 @@ internal sealed class SoundToast : Form
 
     private readonly System.Windows.Forms.Timer _hideTimer;
     private SoundMessage _message;
+    private int _dpi = Dpi.Default;
 
     public SoundToast()
     {
@@ -83,22 +84,8 @@ internal sealed class SoundToast : Form
     // Shows it at the bottom of the cursor's screen, restarting the countdown if already shown.
     public void ShowMessage(SoundMessage message)
     {
-        _message = message;
-        AccessibleName = message.Text;
-
-        int padding = LogicalToDeviceUnits(ToastLook.SidePadding);
-        int glyphWidth = GlyphSlotWidth();
-        int textWidth = Math.Min(
-            Math.Max(MeasureText(message.Text), message.WidestText is { } widest ? MeasureText(widest) : 0),
-            LogicalToDeviceUnits(ToastLook.MaxTextWidth));
-        var size = new Size(padding + glyphWidth + LogicalToDeviceUnits(ToastLook.IconGap) + textWidth + padding, LogicalToDeviceUnits(ToastLook.Height));
-
-        var work = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Bounds = new Rectangle(
-            work.X + (work.Width - size.Width) / 2,
-            work.Bottom - LogicalToDeviceUnits(ToastLook.BottomMargin) - size.Height,
-            size.Width,
-            size.Height);
+        var cursor = Cursor.Position;
+        Bounds = Arrange(message, Dpi.OfMonitorAt(cursor), Screen.FromPoint(cursor).WorkingArea);
 
         Invalidate();
         if (!Visible)
@@ -107,25 +94,60 @@ internal sealed class SoundToast : Form
         _hideTimer.Start();
     }
 
-    private static int MeasureText(string text) =>
-        TextRenderer.MeasureText(text, Theme.UiFontBold, Size.Empty, MeasureFlags).Width;
+    // Takes the message and the DPI of the screen it goes to; returns where on it the popup goes.
+    internal Rectangle Arrange(SoundMessage message, int dpi, Rectangle work)
+    {
+        _message = message;
+        _dpi = dpi;
+        AccessibleName = message.Text;
+
+        int padding = Px(ToastLook.SidePadding);
+        int textWidth = Math.Min(
+            Math.Max(MeasureText(message.Text), message.WidestText is { } widest ? MeasureText(widest) : 0),
+            Px(ToastLook.MaxTextWidth));
+        var size = new Size(padding + GlyphSlotWidth() + Px(ToastLook.IconGap) + textWidth + padding, Px(ToastLook.Height));
+
+        return new Rectangle(
+            work.X + (work.Width - size.Width) / 2,
+            work.Bottom - Px(ToastLook.BottomMargin) - size.Height,
+            size.Width,
+            size.Height);
+    }
+
+    private int Px(int pixels) => Dpi.Scale(pixels, _dpi);
+
+    private int MeasureText(string text) =>
+        TextRenderer.MeasureText(text, Theme.At(Theme.UiFontBold, _dpi), Size.Empty, MeasureFlags).Width;
 
     // Fits the widest glyph shown, the loudest speaker, so the text never shifts between glyphs.
-    private static int GlyphSlotWidth() => TextRenderer.MeasureText(Volume3Glyph, Theme.IconFont).Width;
+    private int GlyphSlotWidth() => TextRenderer.MeasureText(Volume3Glyph, Theme.At(Theme.IconFont, _dpi)).Width;
+
+    // Its size is worked out for the screen before it goes there, so Windows mustn't scale it again.
+    protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize)
+    {
+        desiredSize = Size;
+        return true;
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        e.Cancel = true;
+        base.OnDpiChanged(e);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using (var pen = new Pen(Palette.Line))
-            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        Dpi.DrawBorder(e.Graphics, Size, Palette.Line, _dpi);
 
-        int padding = LogicalToDeviceUnits(ToastLook.SidePadding);
+        int padding = Px(ToastLook.SidePadding);
         var glyphBounds = new Rectangle(padding, 0, GlyphSlotWidth(), Height);
-        TextRenderer.DrawText(e.Graphics, Glyph(_message.Icon), Theme.IconFont, glyphBounds, Palette.Accent, TextFlags);
+        TextRenderer.DrawText(e.Graphics, Glyph(_message.Icon), Theme.At(Theme.IconFont, _dpi), glyphBounds, Palette.Accent, TextFlags);
 
-        int textX = glyphBounds.Right + LogicalToDeviceUnits(ToastLook.IconGap);
+        int textX = glyphBounds.Right + Px(ToastLook.IconGap);
         var textBounds = new Rectangle(textX, 0, Width - padding - textX, Height);
-        TextRenderer.DrawText(e.Graphics, _message.Text, Theme.UiFontBold, textBounds, Palette.Ink, TextFlags);
+        TextRenderer.DrawText(e.Graphics, _message.Text, Theme.At(Theme.UiFontBold, _dpi), textBounds, Palette.Ink, TextFlags);
     }
 
     protected override void Dispose(bool disposing)

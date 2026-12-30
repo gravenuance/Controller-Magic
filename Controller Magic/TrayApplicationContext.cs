@@ -20,14 +20,15 @@ namespace ControllerMagic
 
         private readonly NotifyIcon _trayIcon;
         private readonly ToolStripMenuItem _pauseItem;
-        private readonly Bitmap _pauseIcon;
-        private readonly Bitmap _resumeIcon;
+        private readonly ToolStripMenuItem _settingsItem;
+        private readonly ToolStripMenuItem _restartItem;
+        private readonly ToolStripMenuItem _exitItem;
         private readonly ControllerPoller _controllerPoller;
         private readonly KeyboardOverlayForm _overlay;
         private readonly SoundToast _soundToast = new();
-        private readonly Bitmap _settingsIcon;
-        private readonly Bitmap _restartIcon;
-        private readonly Bitmap _exitIcon;
+        // The menu's icons, drawn for the DPI of the screen it last opened on.
+        private Bitmap[] _menuIcons = [];
+        private int _menuIconDpi;
         private readonly ResourceUsageMonitor _resourceMonitor;
         private readonly SingleWindow<SettingsForm> _settings;
 
@@ -40,24 +41,20 @@ namespace ControllerMagic
                 Visible = true
             };
 
-            _settingsIcon = CreateMenuIcon(GearGlyph);
-            _restartIcon = CreateMenuIcon(RefreshGlyph);
-            _exitIcon = CreateMenuIcon(CancelGlyph);
-            _pauseIcon = CreateMenuIcon(PauseGlyph);
-            _resumeIcon = CreateMenuIcon(PlayGlyph);
-
             var menu = new ContextMenuStrip();
 
-            var settingsItem = new ToolStripMenuItem("Settings...", _settingsIcon, OnSettingsClick);
-            _pauseItem = new ToolStripMenuItem("Pause", _pauseIcon, OnPauseClick);
-            var restartItem = new ToolStripMenuItem("Restart", _restartIcon, OnRestartClick);
-            var exitItem = new ToolStripMenuItem("Exit", _exitIcon, OnExitClick);
+            _settingsItem = new ToolStripMenuItem("Settings...", null, OnSettingsClick);
+            _pauseItem = new ToolStripMenuItem("Pause", null, OnPauseClick);
+            _restartItem = new ToolStripMenuItem("Restart", null, OnRestartClick);
+            _exitItem = new ToolStripMenuItem("Exit", null, OnExitClick);
 
-            menu.Items.Add(settingsItem);
+            menu.Items.Add(_settingsItem);
             menu.Items.Add(_pauseItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(restartItem);
-            menu.Items.Add(exitItem);
+            menu.Items.Add(_restartItem);
+            menu.Items.Add(_exitItem);
+            menu.Opening += (_, _) => ScaleMenuIcons(menu);
+            ScaleMenuIcons(menu);
 
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += OnSettingsClick;
@@ -114,14 +111,40 @@ namespace ControllerMagic
             }
         }
 
+        // The menu opens at the cursor, whose screen may be scaled differently from the last one.
+        private void ScaleMenuIcons(ContextMenuStrip menu)
+        {
+            int dpi = Dpi.OfMonitorAt(Cursor.Position);
+            menu.ImageScalingSize = new Size(Dpi.Scale(MenuIconSize, dpi), Dpi.Scale(MenuIconSize, dpi));
+            if (dpi == _menuIconDpi)
+                return;
+
+            var old = _menuIcons;
+            // In the order the items below take them; the last two are the pause item's.
+            char[] glyphs = [GearGlyph, RefreshGlyph, CancelGlyph, PauseGlyph, PlayGlyph];
+            _menuIcons = [.. glyphs.Select(glyph => CreateMenuIcon(glyph, dpi))];
+            _menuIconDpi = dpi;
+            _settingsItem.Image = _menuIcons[0];
+            _restartItem.Image = _menuIcons[1];
+            _exitItem.Image = _menuIcons[2];
+            ShowPauseIcon();
+            foreach (var icon in old)
+                icon.Dispose();
+        }
+
+        private void ShowPauseIcon() => _pauseItem.Image = _menuIcons[_controllerPoller?.Paused == true ? 4 : 3];
+
+        private const int MenuIconSize = 16;
+
         // Renders a single icon-font glyph onto a small transparent bitmap, sized and centered to
         // match the space WinForms reserves to the left of a ToolStripMenuItem's text (a plain
-        // 16x16 covers it with a touch of breathing room). Palette.Ink keeps it legible against the
+        // 16x16 at 96 DPI covers it with a touch of breathing room). Palette.Ink keeps it legible against the
         // dark-mode menu background from Application.SetColorMode in Program.cs.
-        private static Bitmap CreateMenuIcon(char glyph)
+        internal static Bitmap CreateMenuIcon(char glyph, int dpi)
         {
-            const int size = 16;
+            int size = Dpi.Scale(MenuIconSize, dpi);
             var bitmap = new Bitmap(size, size);
+            bitmap.SetResolution(Dpi.Default, Dpi.Default);
 
             using var g = Graphics.FromImage(bitmap);
             using var brush = new SolidBrush(Palette.Ink);
@@ -133,7 +156,7 @@ namespace ControllerMagic
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            g.DrawString(glyph.ToString(), Theme.IconFont, brush, new RectangleF(0, 0, size, size), format);
+            g.DrawString(glyph.ToString(), Theme.At(Theme.IconFont, dpi), brush, new RectangleF(0, 0, size, size), format);
 
             return bitmap;
         }
@@ -183,12 +206,14 @@ namespace ControllerMagic
             _ = _overlay.VerifyVisibleAsync(TimeProvider.System.GetElapsedTime(requestedAt));
         }
 
-        private static void PositionOverlayOnActiveMonitor(Form form)
+        private static void PositionOverlayOnActiveMonitor(LayeredForm form)
         {
             var cursorPos = Cursor.Position;
             var activeScreen = Screen.FromPoint(cursorPos);
             var bounds = activeScreen.WorkingArea;
 
+            // Sized for that screen first, so it is centred on the size it will have.
+            form.ScaleTo(Dpi.OfMonitorAt(cursorPos));
             form.StartPosition = FormStartPosition.Manual;
             form.Location = new Point(
                 bounds.X + (bounds.Width - form.Width) / 2,
@@ -206,7 +231,7 @@ namespace ControllerMagic
             AppLog.Default.Info(paused ? "Paused from the tray" : "Resumed from the tray");
 
             _pauseItem.Text = paused ? "Resume" : "Pause";
-            _pauseItem.Image = paused ? _resumeIcon : _pauseIcon;
+            ShowPauseIcon();
             _trayIcon.Text = paused ? PausedTrayText : TrayText;
         }
 
@@ -281,11 +306,8 @@ namespace ControllerMagic
                 _trayIcon.Dispose();
                 _overlay?.Dispose();
                 _soundToast.Dispose();
-                _settingsIcon.Dispose();
-                _restartIcon.Dispose();
-                _exitIcon.Dispose();
-                _pauseIcon.Dispose();
-                _resumeIcon.Dispose();
+                foreach (var icon in _menuIcons)
+                    icon.Dispose();
                 _resourceMonitor.Dispose();
             }
             base.Dispose(disposing);

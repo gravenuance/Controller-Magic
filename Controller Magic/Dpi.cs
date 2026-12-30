@@ -22,6 +22,17 @@ internal static class Dpi
 
     public static int Scale(int pixels, int dpi) => (int)Math.Round(pixels * dpi / (double)Default);
 
+    // A frame just inside the edges, as thick as 1 px is at that DPI.
+    public static void DrawBorder(Graphics graphics, Size size, Color color, int dpi)
+    {
+        using var brush = new SolidBrush(color);
+        int line = Scale(1, dpi);
+        graphics.FillRectangle(brush, 0, 0, size.Width, line);
+        graphics.FillRectangle(brush, 0, size.Height - line, size.Width, line);
+        graphics.FillRectangle(brush, 0, 0, line, size.Height);
+        graphics.FillRectangle(brush, size.Width - line, 0, line, size.Height);
+    }
+
     public static int OfMonitorAt(Point point) =>
         GetDpiForMonitor(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0
             ? (int)dpi
