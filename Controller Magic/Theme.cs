@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace ControllerMagic
 {
     // What the app's look needs on Windows alone; its colours are in Palette, shared with Linux.
@@ -36,5 +38,14 @@ namespace ControllerMagic
         // sharing that one instance for the app's lifetime - the same pattern already used for the
         // fonts above - fixes that at the root instead of chasing down a Dispose() call per site.
         public static readonly Icon AppIcon = ControllerMagic.Properties.Resources.Controller;
+
+        private static readonly ConcurrentDictionary<(Font Basis, int Dpi), Font> ScaledFonts = new();
+
+        // The font at the size a screen of that DPI shows it. In pixels, as a size in points follows the DPI of the
+        // screen the app started on, whichever screen the window is on. Shared, so never disposed.
+        public static Font At(Font font, int dpi) => ScaledFonts.GetOrAdd(
+            (font, dpi),
+            static wanted => new Font(
+                wanted.Basis.FontFamily, wanted.Basis.SizeInPoints * wanted.Dpi / 72f, wanted.Basis.Style, GraphicsUnit.Pixel));
     }
 }

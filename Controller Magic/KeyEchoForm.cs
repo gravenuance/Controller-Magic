@@ -40,7 +40,8 @@ internal sealed class KeyEchoForm : LayeredForm
     {
         _path?.Dispose();
         _path = new GraphicsPath();
-        _path.AddString(char.ToUpperInvariant(letter).ToString(), _fontFamily, (int)FontStyle.Bold, WheelLook.EchoLetterSize, ClientRectangle, _centred);
+        _path.AddString(char.ToUpperInvariant(letter).ToString(), _fontFamily, (int)FontStyle.Bold, WheelLook.EchoLetterSize,
+            new Rectangle(0, 0, WheelLook.EchoSize, WheelLook.EchoSize), _centred);
         Location = new Point(centre.X - Width / 2, centre.Y - Height / 2);
         _animation.Start();
 
@@ -56,7 +57,8 @@ internal sealed class KeyEchoForm : LayeredForm
         Hide();
     }
 
-    private void ApplyFrame()
+    // The timer's tick.
+    internal void ApplyFrame()
     {
         if (_animation.Current() is not { } frame)
         {
@@ -77,16 +79,19 @@ internal sealed class KeyEchoForm : LayeredForm
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);
 
-        // Scaled about the middle, with the pen scaled back so the outline keeps its width.
-        g.ResetTransform();
-        g.TranslateTransform(ClientSize.Width / 2f, ClientSize.Height / 2f);
+        // Scaled about the middle, with the pen scaled back so the outline keeps its width. On top of the canvas's
+        // own scaling for the screen, which the restore leaves in place.
+        const float middle = WheelLook.EchoSize / 2f;
+        var unscaled = g.Save();
+        g.TranslateTransform(middle, middle);
         g.ScaleTransform(scale, scale);
-        g.TranslateTransform(-ClientSize.Width / 2f, -ClientSize.Height / 2f);
+        g.TranslateTransform(-middle, -middle);
         _outline.ResetTransform();
         _outline.ScaleTransform(1 / scale, 1 / scale);
 
         g.DrawPath(_outline, _path);
         g.FillPath(_fill, _path);
+        g.Restore(unscaled);
     }
 
     protected override void Dispose(bool disposing)

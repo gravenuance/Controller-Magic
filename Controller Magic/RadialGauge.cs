@@ -37,20 +37,23 @@ namespace ControllerMagic
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var bg = new SolidBrush(PanelColor))
                 g.FillRectangle(bg, ClientRectangle);
-            using (var borderPen = new Pen(BorderColor))
-                g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+
+            // Drawn to the gauge's height, so it follows the DPI it was sized for; 1 at its height of 34.
+            float factor = Height / 34f;
+            // Before smoothing, which would blur its edges.
+            Dpi.DrawBorder(g, Size, BorderColor, (int)Math.Round(factor * Dpi.Default));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             float cx = Width / 2f, cy = Height / 2f;
-            float rOuter = Height / 2f - 3f;
+            float rOuter = Height / 2f - 3f * factor;
 
-            using (var ringPen = new Pen(RingColor, 1f))
+            using (var ringPen = new Pen(RingColor, factor))
                 g.DrawEllipse(ringPen, cx - rOuter, cy - rOuter, rOuter * 2, rOuter * 2);
 
-            float rInner = Math.Max((float)(rOuter * Fraction), 1.4f);
+            float rInner = Math.Max((float)(rOuter * Fraction), 1.4f * factor);
             using var fillBrush = new SolidBrush(Color.FromArgb(217, FillColor));
             g.FillEllipse(fillBrush, cx - rInner, cy - rInner, rInner * 2, rInner * 2);
         }

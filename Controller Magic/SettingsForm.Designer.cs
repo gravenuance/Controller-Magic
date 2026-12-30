@@ -30,7 +30,8 @@ namespace ControllerMagic
             //
             // SettingsForm
             //
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            // The window scales itself (SettingsForm.ScaleTo).
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.BackColor = Palette.Bg;
             this.ClientSize = new System.Drawing.Size(684, 400);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;

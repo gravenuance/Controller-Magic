@@ -28,26 +28,29 @@ namespace ControllerMagic
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var bg = new SolidBrush(PanelColor))
                 g.FillRectangle(bg, ClientRectangle);
-            using (var borderPen = new Pen(BorderColor))
-                g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
 
-            using (var gridPen = new Pen(GridColor))
+            // Drawn to the preview's height, so it follows the DPI it was sized for; 1 at its height of 34.
+            float factor = Height / 34f;
+            float pad = 4f * factor;
+            // Before smoothing, which would blur its edges.
+            Dpi.DrawBorder(g, Size, BorderColor, (int)Math.Round(factor * Dpi.Default));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            using (var gridPen = new Pen(GridColor, factor))
             {
                 for (int i = 1; i < 3; i++)
                 {
                     float y = Height / 3f * i;
-                    g.DrawLine(gridPen, 4, y, Width - 4, y);
+                    g.DrawLine(gridPen, pad, y, Width - pad, y);
                 }
             }
 
             if (CurveFn == null) return;
 
             const int steps = 40;
-            const float pad = 4f;
             var pts = new PointF[steps + 1];
             for (int i = 0; i <= steps; i++)
             {
@@ -58,12 +61,12 @@ namespace ControllerMagic
                 pts[i] = new PointF(px, py);
             }
 
-            using (var linePen = new Pen(LineColor, 1.6f) { LineJoin = LineJoin.Round })
+            using (var linePen = new Pen(LineColor, 1.6f * factor) { LineJoin = LineJoin.Round })
                 g.DrawLines(linePen, pts);
 
             using var dotBrush = new SolidBrush(LineColor);
             var end = pts[^1];
-            g.FillEllipse(dotBrush, end.X - 2f, end.Y - 2f, 4f, 4f);
+            g.FillEllipse(dotBrush, end.X - 2f * factor, end.Y - 2f * factor, 4f * factor, 4f * factor);
         }
     }
 }

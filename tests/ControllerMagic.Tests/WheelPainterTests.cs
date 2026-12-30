@@ -75,25 +75,39 @@ public sealed class WheelPainterTests : IDisposable
         }
     }
 
-    // Every redraw covers only what changed, so nothing of it may be left behind or drawn twice.
-    [Fact]
-    public void RedrawingWhatChanged_GivesTheSamePictureAsDrawingItAll()
+    // Every redraw covers only what changed, so nothing of it may be left behind or drawn twice, on a scaled
+    // screen too.
+    [Theory]
+    [InlineData(96)]
+    [InlineData(120)]
+    [InlineData(144)]
+    [InlineData(192)]
+    public void RedrawingWhatChanged_GivesTheSamePictureAsDrawingItAll(int dpi)
     {
-        _painter.Draw(_canvas, _highlight, areas: null);
+        int side = WheelLook.WindowSize * dpi / 96;
+        using var parts = new Bitmap(side, side, PixelFormat.Format32bppPArgb);
+        parts.SetResolution(96, 96);
+        using var partsCanvas = Graphics.FromImage(parts);
+        partsCanvas.ScaleTransform(dpi / 96f, dpi / 96f);
+        _painter.Draw(partsCanvas, _highlight, areas: null);
         foreach (var frame in new[] { Open, Open with { Slot = 1 }, Open with { Slot = 2 } })
         {
             _clock.Advance(TimeSpan.FromMilliseconds(45));
             var changed = _highlight.Advance(frame, Middle, Middle);
             Assert.NotNull(changed);
             Assert.NotEmpty(changed);
-            _painter.Draw(_canvas, _highlight, changed);
+            _painter.Draw(partsCanvas, _highlight, changed);
         }
 
-        using var whole = new Bitmap(_picture.Width, _picture.Height, PixelFormat.Format32bppPArgb);
+        using var whole = new Bitmap(side, side, PixelFormat.Format32bppPArgb);
+        whole.SetResolution(96, 96);
         using (var canvas = Graphics.FromImage(whole))
+        {
+            canvas.ScaleTransform(dpi / 96f, dpi / 96f);
             _painter.Draw(canvas, _highlight, areas: null);
+        }
 
-        Assert.DoesNotContain(PixelsOf(new Rectangle(Point.Empty, whole.Size)), at => _picture.GetPixel(at.X, at.Y) != whole.GetPixel(at.X, at.Y));
+        Assert.DoesNotContain(PixelsOf(new Rectangle(Point.Empty, whole.Size)), at => parts.GetPixel(at.X, at.Y) != whole.GetPixel(at.X, at.Y));
     }
 
     [Fact]

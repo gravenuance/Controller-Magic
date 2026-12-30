@@ -130,17 +130,20 @@ namespace ControllerMagic
 
             using (var fill = new SolidBrush(trackColor))
                 g.FillPath(fill, path);
-            using (var pen = new Pen(borderColor))
+            // Drawn to the switch's height, so it follows the DPI it was sized for; 1 at its height of 22.
+            float factor = Height / 22f;
+            using (var pen = new Pen(borderColor, factor))
                 g.DrawPath(pen, path);
 
-            float knobD = Height - 6;
-            float knobX = Checked ? Width - knobD - 3 : 3;
+            float inset = 3 * factor;
+            float knobD = Height - 2 * inset;
+            float knobX = Checked ? Width - knobD - inset : inset;
             using (var knobBrush = new SolidBrush(knobColor))
-                g.FillEllipse(knobBrush, knobX, 3, knobD, knobD);
+                g.FillEllipse(knobBrush, knobX, inset, knobD, knobD);
 
             if (Focused)
             {
-                using var focusPen = new Pen(Color.FromArgb(160, TrackOnColor), 1.5f) { DashStyle = DashStyle.Dot };
+                using var focusPen = new Pen(Color.FromArgb(160, TrackOnColor), 1.5f * factor) { DashStyle = DashStyle.Dot };
                 g.DrawPath(focusPen, path);
             }
         }

@@ -414,7 +414,7 @@ def check_tray(pad: evdev.UInput, device: evdev.InputDevice) -> None:
     check("and a resume from outside shows in the menu", becomes(lambda: list(menu_items()), running), list(menu_items()))
     read(device, 0.5)
     click("Settings...")
-    check("Settings opens the window in the middle of the screen", becomes(lambda: window_place(WINDOW), "660x360+310+220"),
+    check("Settings opens the window in the middle of the screen", becomes(lambda: window_place(WINDOW), "684x360+298+220"),
           window_place(WINDOW))
     check("while the pad keeps working", press(pad, device, e.BTN_SOUTH) == CLICK)
 

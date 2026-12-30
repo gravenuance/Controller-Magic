@@ -70,8 +70,7 @@ namespace ControllerMagic
             AppLog.Default.Info($"Controller Magic {Application.ProductVersion} starting from {Application.ExecutablePath}");
             _resolvedExecutablePath = FinalPath.TryResolve(Application.ExecutablePath);
 
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            ConfigureWinForms();
 
             // The app's owner-drawn UI has always been dark regardless of the Windows theme (see
             // Theme.cs); this extends that same intent to the pieces WinForms still renders itself
@@ -88,6 +87,9 @@ namespace ControllerMagic
             Application.Run(context);
             return context.RestartRequested;
         }
+
+        // Before the first window: what the project file sets for WinForms, DPI awareness among it.
+        internal static void ConfigureWinForms() => ApplicationConfiguration.Initialize();
 
         // Resolved at start, while the path launched from still works.
         private static string? _resolvedExecutablePath;

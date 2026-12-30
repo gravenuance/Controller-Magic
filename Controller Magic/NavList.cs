@@ -25,7 +25,7 @@ internal sealed class NavList : Control
                  ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
         BackColor = Palette.Surface;
-        Font = Theme.UiFont;
+        Font = Theme.At(Theme.UiFont, Dpi.Default);
         AccessibleRole = AccessibleRole.List;
     }
 
@@ -50,8 +50,21 @@ internal sealed class NavList : Control
         }
     }
 
+    // The DPI of the screen it is drawn for.
+    public int LayoutDpi
+    {
+        get;
+        set
+        {
+            field = value;
+            Font = Theme.At(Theme.UiFont, value);
+            Invalidate();
+        }
+    } = Dpi.Default;
+
     // Height that shows every item, for a parent that sizes itself to its content.
-    public static int ContentHeight(int itemCount) => itemCount * Theme.NavItemHeight + Theme.NavPadding * 2;
+    public static int ContentHeight(int itemCount, int dpi) =>
+        itemCount * Dpi.Scale(Theme.NavItemHeight, dpi) + Dpi.Scale(Theme.NavPadding, dpi) * 2;
 
     public void SetItems(IReadOnlyList<Item> items)
     {
@@ -80,8 +93,8 @@ internal sealed class NavList : Control
 
     internal static bool IsNavigationKey(Keys key) => key is Keys.Up or Keys.Down or Keys.Home or Keys.End;
 
-    // Layout constants are unscaled pixels; the control's own DPI scales them, since the painting is custom.
-    private int Scaled(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96.0);
+    // Layout constants are 96 DPI pixels, scaled here since the painting is custom.
+    private int Scaled(int pixels) => Dpi.Scale(pixels, LayoutDpi);
 
     private Rectangle ItemBounds(int index) =>
         new(Scaled(ItemInset), Scaled(Theme.NavPadding) + index * Scaled(Theme.NavItemHeight),
@@ -163,8 +176,8 @@ internal sealed class NavList : Control
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        using (var edge = new Pen(Palette.Line))
-            g.DrawLine(edge, Width - 1, 0, Width - 1, Height);
+        using (var edge = new SolidBrush(Palette.Line))
+            g.FillRectangle(edge, Width - Scaled(1), 0, Scaled(1), Height);
 
         for (int i = 0; i < _items.Length; i++)
             PaintItem(g, i);
@@ -178,7 +191,7 @@ internal sealed class NavList : Control
 
         if (selected || hot)
         {
-            using var path = ToggleSwitch.RoundedRect(bounds, ItemRadius);
+            using var path = ToggleSwitch.RoundedRect(bounds, ItemRadius * Dpi.Factor(LayoutDpi));
             using var fill = new SolidBrush(selected ? Palette.NavSelected : Palette.Surface2);
             g.FillPath(fill, path);
         }
@@ -196,15 +209,16 @@ internal sealed class NavList : Control
         var iconRect = new Rectangle(bounds.Left + Scaled(14), bounds.Top, Scaled(IconWidth), bounds.Height);
         var textRect = TextBounds(index);
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-        TextRenderer.DrawText(g, _items[index].Glyph, Theme.NavIconFont, iconRect, iconColor, flags | TextFormatFlags.HorizontalCenter);
-        TextRenderer.DrawText(g, _items[index].Name, selected ? Theme.UiFontBold : Theme.UiFont, textRect, textColor,
+        TextRenderer.DrawText(g, _items[index].Glyph, Theme.At(Theme.NavIconFont, LayoutDpi), iconRect, iconColor,
+            flags | TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(g, _items[index].Name, Theme.At(selected ? Theme.UiFontBold : Theme.UiFont, LayoutDpi), textRect, textColor,
             flags | TextFormatFlags.EndEllipsis);
 
         if (selected && Focused && _showFocus)
         {
-            var ring = Rectangle.Inflate(bounds, -1, -1);
-            using var path = ToggleSwitch.RoundedRect(ring, ItemRadius);
-            using var pen = new Pen(Palette.Accent, 1.5f);
+            var ring = Rectangle.Inflate(bounds, -Scaled(1), -Scaled(1));
+            using var path = ToggleSwitch.RoundedRect(ring, ItemRadius * Dpi.Factor(LayoutDpi));
+            using var pen = new Pen(Palette.Accent, 1.5f * Dpi.Factor(LayoutDpi));
             g.DrawPath(pen, path);
         }
     }

@@ -107,5 +107,5 @@ public class NavListTests
 
     [Fact]
     public void ContentHeight_FitsEveryItemPlusPaddingOnBothEnds() =>
-        Assert.Equal(6 * 36 + 2 * 8, NavList.ContentHeight(6));
+        Assert.Equal(6 * 36 + 2 * 8, NavList.ContentHeight(6, 96));
 }

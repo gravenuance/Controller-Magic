@@ -43,7 +43,16 @@ internal sealed class Win32ForegroundWindow : IForegroundWindow
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
     private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    private const int GWL_STYLE = -16;
+    private const long WS_CAPTION = 0x00C00000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -72,23 +81,24 @@ internal sealed class Win32ForegroundWindow : IForegroundWindow
         if (!gotExtendedBounds && !GetWindowRect(window, out rect))
             return ForegroundState.None;
 
-        return MatchesAScreen(rect) ? ForegroundState.Fullscreen : ForegroundState.Windowed;
+        var bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        bool maximized = IsZoomed(window);
+        long style = GetWindowLongPtr(window, GWL_STYLE);
+        foreach (var screen in Screen.AllScreens)
+        {
+            if (IsFullscreen(bounds, screen.Bounds, maximized, style))
+                return ForegroundState.Fullscreen;
+        }
+
+        return ForegroundState.Windowed;
     }
 
     // A window only counts as fullscreen if it exactly matches one monitor's bounds on all four
     // sides. Width and height alone would also match a window that's merely the right size but
-    // straddles a monitor boundary.
-    private static bool MatchesAScreen(RECT rect)
-    {
-        foreach (var screen in Screen.AllScreens)
-        {
-            var bounds = screen.Bounds;
-            if (rect.Left == bounds.Left && rect.Top == bounds.Top && rect.Right == bounds.Right && rect.Bottom == bounds.Bottom)
-                return true;
-        }
-
-        return false;
-    }
+    // straddles a monitor boundary. Where no taskbar takes room, a maximized window fills the screen too; it
+    // keeps its caption, which games and browsers drop to go fullscreen.
+    internal static bool IsFullscreen(Rectangle window, Rectangle screen, bool maximized, long style) =>
+        window == screen && !(maximized && (style & WS_CAPTION) == WS_CAPTION);
 
     public string? ProcessName(nint window)
     {

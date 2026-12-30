@@ -85,8 +85,10 @@ namespace ControllerMagic
                 return;
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var path = ToggleSwitch.RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), 6);
-            using var focusPen = new Pen(Color.FromArgb(160, FocusColor), 1.5f) { DashStyle = DashStyle.Dot };
+            // Drawn to the button's height, so it follows the DPI it was sized for; 1 at its height of 28.
+            float factor = Height / 28f;
+            using var path = ToggleSwitch.RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), 6 * factor);
+            using var focusPen = new Pen(Color.FromArgb(160, FocusColor), 1.5f * factor) { DashStyle = DashStyle.Dot };
             g.DrawPath(focusPen, path);
         }
     }

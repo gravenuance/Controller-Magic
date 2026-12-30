@@ -173,6 +173,10 @@ dotnet test --project tests/ControllerMagic.Linux.Tests  # needs the packages db
 
 The scripts in `tests/linux-desktop` run the installed package on a virtual desktop, in GNOME Shell and with an
 emulated controller. They change the system they run on, so they are for throwaway ones, such as CI's.
+`pad_drives_desktop.py` also passes in a throwaway WSL distribution: as root, install what `.github/workflows/ci.yml`
+installs for it, run `umount /tmp/.X11-unix && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix`, then
+`systemctl unmask systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket` and
+`systemctl start systemd-udevd`.
 
 ## License
 
