@@ -18,20 +18,45 @@ namespace ControllerMagic
 
         public List<string> GetItems() => new(_items);
 
+        // The DPI of the screen it is laid out for.
+        public int LayoutDpi
+        {
+            get;
+            set
+            {
+                if (field == value)
+                    return;
+                field = value;
+
+                SuspendLayout();
+                SizeForDpi();
+                foreach (var chip in Controls.OfType<Chip>())
+                    chip.LayoutDpi = value;
+                ResumeLayout();
+                Invalidate();
+            }
+        } = Dpi.Default;
+
+        private int Px(int pixels) => Dpi.Scale(pixels, LayoutDpi);
+
+        private void SizeForDpi()
+        {
+            Padding = new Padding(Px(7));
+            _addBox.Width = Px(110);
+            _addBox.Margin = new Padding(Px(4), Px(6), Px(3), Px(3));
+        }
+
         public ChipList()
         {
             FlowDirection = FlowDirection.LeftToRight;
             WrapContents = true;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(7);
             AccessibleRole = AccessibleRole.Grouping;
 
             _addBox = new TextBox
             {
                 BorderStyle = BorderStyle.None,
-                Width = 110,
-                Margin = new Padding(4, 6, 3, 3),
                 PlaceholderText = "+ add…",
                 AccessibleName = "Add entry",
             };
@@ -47,6 +72,7 @@ namespace ControllerMagic
                 }
             };
             Controls.Add(_addBox);
+            SizeForDpi();
         }
 
         public void ApplyPalette(Color chipBg, Color chipBorder, Color chipText, Color muted, Color fieldBg, Color focus)
@@ -84,8 +110,12 @@ namespace ControllerMagic
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var pen = new Pen(ChipBorder);
-            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            using var border = new SolidBrush(ChipBorder);
+            int line = Px(1);
+            e.Graphics.FillRectangle(border, 0, 0, Width, line);
+            e.Graphics.FillRectangle(border, 0, Height - line, Width, line);
+            e.Graphics.FillRectangle(border, 0, 0, line, Height);
+            e.Graphics.FillRectangle(border, Width - line, 0, line, Height);
         }
 
         internal void AddItem(string item)
@@ -103,6 +133,7 @@ namespace ControllerMagic
         {
             var chip = new Chip(item)
             {
+                LayoutDpi = LayoutDpi,
                 ChipBg = ChipBg,
                 ChipBorder = ChipBorder,
                 ChipText = ChipText,

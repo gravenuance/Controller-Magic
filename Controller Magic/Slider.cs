@@ -53,7 +53,10 @@ namespace ControllerMagic
                 base.State | (owner.Focused ? AccessibleStates.Focused : AccessibleStates.None);
         }
 
-        private const int ThumbRadius = 7;
+        // Drawn to the slider's height, so it follows the DPI it was sized for; 1 at its height of 20.
+        private float Factor => Height / 20f;
+
+        private float ThumbRadius => 7f * Factor;
 
         private void SetFromMouseX(int x)
         {
@@ -122,24 +125,26 @@ namespace ControllerMagic
             float thumbX = ThumbRadius + t * usable;
             float midY = Height / 2f;
 
-            using (var trackPen = new Pen(TrackColor, 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var trackPen = new Pen(TrackColor, 4f * Factor) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 g.DrawLine(trackPen, ThumbRadius, midY, Width - ThumbRadius, midY);
-            using (var borderPen = new Pen(TrackBorder, 1f))
-                g.DrawLine(borderPen, ThumbRadius, midY - 2, Width - ThumbRadius, midY - 2);
+            using (var borderPen = new Pen(TrackBorder, Factor))
+                g.DrawLine(borderPen, ThumbRadius, midY - 2 * Factor, Width - ThumbRadius, midY - 2 * Factor);
 
-            using (var fillPen = new Pen(FillColor, 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var fillPen = new Pen(FillColor, 4f * Factor) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 g.DrawLine(fillPen, ThumbRadius, midY, thumbX, midY);
 
             if (Focused)
             {
+                float glowRadius = ThumbRadius + 3 * Factor;
                 using var glow = new SolidBrush(Color.FromArgb(55, FillColor));
-                g.FillEllipse(glow, thumbX - ThumbRadius - 3, midY - ThumbRadius - 3, (ThumbRadius + 3) * 2, (ThumbRadius + 3) * 2);
+                g.FillEllipse(glow, thumbX - glowRadius, midY - glowRadius, glowRadius * 2, glowRadius * 2);
             }
 
             using (var thumbBrush = new SolidBrush(FillColor))
                 g.FillEllipse(thumbBrush, thumbX - ThumbRadius, midY - ThumbRadius, ThumbRadius * 2, ThumbRadius * 2);
-            using (var thumbPen = new Pen(ThumbOutline, 2f))
-                g.DrawEllipse(thumbPen, thumbX - ThumbRadius + 1, midY - ThumbRadius + 1, ThumbRadius * 2 - 2, ThumbRadius * 2 - 2);
+            float outlineRadius = ThumbRadius - Factor;
+            using (var thumbPen = new Pen(ThumbOutline, 2f * Factor))
+                g.DrawEllipse(thumbPen, thumbX - outlineRadius, midY - outlineRadius, outlineRadius * 2, outlineRadius * 2);
         }
     }
 }

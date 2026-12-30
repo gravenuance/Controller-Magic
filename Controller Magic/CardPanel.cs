@@ -34,9 +34,12 @@ namespace ControllerMagic
             base.OnPaint(e);
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            // The border thickens with the corners: 1 px at the radius of 8, kept inside the card.
+            float width = CornerRadius / 8f;
+            int inset = (int)(width / 2);
+            var rect = new Rectangle(inset, inset, Width - 1 - 2 * inset, Height - 1 - 2 * inset);
             using var path = ToggleSwitch.RoundedRect(rect, CornerRadius);
-            using var pen = new Pen(BorderColor);
+            using var pen = new Pen(BorderColor, width);
             g.DrawPath(pen, path);
         }
     }

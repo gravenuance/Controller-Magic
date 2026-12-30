@@ -9,8 +9,38 @@ namespace ControllerMagic
     {
         public event Action<Chip>? RemoveRequested;
 
-        // Follows the chip's current size, which DPI changes and autoscaling can alter after construction.
-        private Rectangle CloseHit => new(Width - 20, 3, 16, 16);
+        // Follows the chip's current size and DPI, which can change after construction.
+        private Rectangle CloseHit => new(Width - Px(20), Px(3), Px(16), Px(16));
+
+        // The DPI of the screen it is laid out for.
+        public int LayoutDpi
+        {
+            get;
+            set
+            {
+                if (field == value)
+                    return;
+                field = value;
+                SizeForDpi();
+                Invalidate();
+            }
+        } = Dpi.Default;
+
+        private int Px(int pixels) => Dpi.Scale(pixels, LayoutDpi);
+
+        private float Factor => LayoutDpi / (float)Dpi.Default;
+
+        private void SizeForDpi()
+        {
+            Font = Theme.At(Theme.ChipFont, LayoutDpi);
+            Margin = new Padding(Px(3));
+
+            // The desktop DC measures the same as CreateGraphics() without forcing this control's
+            // window handle into existence before it's even parented.
+            using var g = Graphics.FromHwnd(IntPtr.Zero);
+            var textSize = g.MeasureString(Text, Font);
+            Size = new Size((int)textSize.Width + Px(9) + Px(22), Px(22));
+        }
 
         public Color ChipBg { get; set; } = Color.FromArgb(0x14, 0x16, 0x1A);
         public Color ChipBorder { get; set; } = Color.FromArgb(0x2C, 0x30, 0x38);
@@ -24,17 +54,10 @@ namespace ControllerMagic
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.Selectable, true);
             TabStop = true;
-            Margin = new Padding(3);
-            Height = 22;
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = $"Remove {text}";
             AccessibleDefaultActionDescription = "Remove";
-
-            // The desktop DC measures the same as CreateGraphics() without forcing this control's
-            // window handle into existence before it's even parented.
-            using var g = Graphics.FromHwnd(IntPtr.Zero);
-            var textSize = g.MeasureString(Text, Theme.ChipFont);
-            Width = (int)textSize.Width + 9 + 22;
+            SizeForDpi();
         }
 
         internal static bool IsRemoveKey(Keys key) => key is Keys.Delete or Keys.Back or Keys.Enter or Keys.Space;
@@ -76,12 +99,12 @@ namespace ControllerMagic
             {
                 using var bgBrush = new SolidBrush(ChipBg);
                 g.FillPath(bgBrush, path);
-                using var borderPen = new Pen(Focused ? FocusColor : ChipBorder, Focused ? 1.5f : 1f);
+                using var borderPen = new Pen(Focused ? FocusColor : ChipBorder, (Focused ? 1.5f : 1f) * Factor);
                 g.DrawPath(borderPen, path);
             }
 
             using (var textBrush = new SolidBrush(ChipText))
-                g.DrawString(Text, Theme.ChipFont, textBrush, 9, (Height - Theme.ChipFont.Height) / 2f - 1);
+                g.DrawString(Text, Font, textBrush, Px(9), (Height - Font.Height) / 2f - Factor);
 
             bool highlight = Focused || CloseHit.Contains(PointToClient(MousePosition));
             if (highlight)
@@ -90,10 +113,11 @@ namespace ControllerMagic
                 g.FillEllipse(hoverBrush, CloseHit);
             }
 
-            using var xPen = new Pen(highlight ? ChipText : MutedText, 1.3f);
+            using var xPen = new Pen(highlight ? ChipText : MutedText, 1.3f * Factor);
             int cx = CloseHit.X + CloseHit.Width / 2, cy = CloseHit.Y + CloseHit.Height / 2;
-            g.DrawLine(xPen, cx - 3, cy - 3, cx + 3, cy + 3);
-            g.DrawLine(xPen, cx - 3, cy + 3, cx + 3, cy - 3);
+            int arm = Px(3);
+            g.DrawLine(xPen, cx - arm, cy - arm, cx + arm, cy + arm);
+            g.DrawLine(xPen, cx - arm, cy + arm, cx + arm, cy - arm);
         }
 
         // Repainted only when the pointer crosses into or out of the close button, not on every move.
