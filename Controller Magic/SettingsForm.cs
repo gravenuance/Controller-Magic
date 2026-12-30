@@ -396,7 +396,6 @@ namespace ControllerMagic
             _placements.Add(() =>
             {
                 nav.LayoutDpi = _dpi;
-                nav.Font = Theme.At(Theme.UiFont, _dpi);
                 nav.Location = new Point(0, HeaderHeight);
                 nav.Width = Px(Theme.NavWidth);
                 host.Location = new Point(Px(Theme.NavWidth), HeaderHeight);
@@ -491,7 +490,7 @@ namespace ControllerMagic
             int y = _cardY;
             _placements.Add(() =>
             {
-                card.CornerRadius = 8f * _dpi / Dpi.Default;
+                card.CornerRadius = 8f * Dpi.Factor(_dpi);
                 card.Location = new Point(Px(OuterMargin), Px(OuterMargin));
                 card.Width = ClientSize.Width - Px(Theme.NavWidth) - Px(OuterMargin) * 2;
                 head.Font = Theme.At(Theme.CaptionFont, _dpi);

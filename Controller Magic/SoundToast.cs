@@ -4,7 +4,7 @@ namespace ControllerMagic;
 
 // Names the chosen sound output or the new volume for a moment, like Windows' own volume popup,
 // without taking focus or clicks.
-internal sealed class SoundToast : Form
+internal sealed class SoundToast : SelfSizedForm
 {
     // Segoe MDL2/Fluent icon code points.
     internal const string MutedGlyph = "\uE74F";
@@ -121,20 +121,6 @@ internal sealed class SoundToast : Form
 
     // Fits the widest glyph shown, the loudest speaker, so the text never shifts between glyphs.
     private int GlyphSlotWidth() => TextRenderer.MeasureText(Volume3Glyph, Theme.At(Theme.IconFont, _dpi)).Width;
-
-    // Its size is worked out for the screen before it goes there, so Windows mustn't scale it again.
-    protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize)
-    {
-        desiredSize = Size;
-        return true;
-    }
-
-    protected override void OnDpiChanged(DpiChangedEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        e.Cancel = true;
-        base.OnDpiChanged(e);
-    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

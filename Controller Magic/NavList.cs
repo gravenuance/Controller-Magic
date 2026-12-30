@@ -25,7 +25,7 @@ internal sealed class NavList : Control
                  ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
         BackColor = Palette.Surface;
-        Font = Theme.UiFont;
+        Font = Theme.At(Theme.UiFont, Dpi.Default);
         AccessibleRole = AccessibleRole.List;
     }
 
@@ -57,12 +57,13 @@ internal sealed class NavList : Control
         set
         {
             field = value;
+            Font = Theme.At(Theme.UiFont, value);
             Invalidate();
         }
     } = Dpi.Default;
 
     // Height that shows every item, for a parent that sizes itself to its content.
-    public static int ContentHeight(int itemCount, int dpi = Dpi.Default) =>
+    public static int ContentHeight(int itemCount, int dpi) =>
         itemCount * Dpi.Scale(Theme.NavItemHeight, dpi) + Dpi.Scale(Theme.NavPadding, dpi) * 2;
 
     public void SetItems(IReadOnlyList<Item> items)
@@ -190,7 +191,7 @@ internal sealed class NavList : Control
 
         if (selected || hot)
         {
-            using var path = ToggleSwitch.RoundedRect(bounds, ItemRadius * LayoutDpi / Dpi.Default);
+            using var path = ToggleSwitch.RoundedRect(bounds, ItemRadius * Dpi.Factor(LayoutDpi));
             using var fill = new SolidBrush(selected ? Palette.NavSelected : Palette.Surface2);
             g.FillPath(fill, path);
         }
@@ -216,8 +217,8 @@ internal sealed class NavList : Control
         if (selected && Focused && _showFocus)
         {
             var ring = Rectangle.Inflate(bounds, -Scaled(1), -Scaled(1));
-            using var path = ToggleSwitch.RoundedRect(ring, ItemRadius * LayoutDpi / Dpi.Default);
-            using var pen = new Pen(Palette.Accent, 1.5f * LayoutDpi / Dpi.Default);
+            using var path = ToggleSwitch.RoundedRect(ring, ItemRadius * Dpi.Factor(LayoutDpi));
+            using var pen = new Pen(Palette.Accent, 1.5f * Dpi.Factor(LayoutDpi));
             g.DrawPath(pen, path);
         }
     }

@@ -22,6 +22,8 @@ internal static class Dpi
 
     public static int Scale(int pixels, int dpi) => (int)Math.Round(pixels * dpi / (double)Default);
 
+    public static float Factor(int dpi) => dpi / (float)Default;
+
     // A frame just inside the edges, as thick as 1 px is at that DPI.
     public static void DrawBorder(Graphics graphics, Size size, Color color, int dpi)
     {

@@ -28,7 +28,7 @@ namespace ControllerMagic
 
         private int Px(int pixels) => Dpi.Scale(pixels, LayoutDpi);
 
-        private float Factor => LayoutDpi / (float)Dpi.Default;
+        private float Factor => Dpi.Factor(LayoutDpi);
 
         private void SizeForDpi()
         {

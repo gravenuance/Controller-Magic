@@ -28,15 +28,16 @@ namespace ControllerMagic
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var bg = new SolidBrush(PanelColor))
                 g.FillRectangle(bg, ClientRectangle);
+
             // Drawn to the preview's height, so it follows the DPI it was sized for; 1 at its height of 34.
             float factor = Height / 34f;
             float pad = 4f * factor;
-            using (var borderPen = new Pen(BorderColor, factor))
-                g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+            // Before smoothing, which would blur its edges.
+            Dpi.DrawBorder(g, Size, BorderColor, (int)Math.Round(factor * Dpi.Default));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var gridPen = new Pen(GridColor, factor))
             {

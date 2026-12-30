@@ -40,7 +40,7 @@ internal sealed class LayeredPicture : IDisposable
         // Fonts in points would otherwise follow the DPI of the screen the app started on.
         _pixels.SetResolution(Dpi.Default, Dpi.Default);
         Canvas = Graphics.FromImage(_pixels);
-        Canvas.ScaleTransform((float)dpi / Dpi.Default, (float)dpi / Dpi.Default);
+        Canvas.ScaleTransform(Dpi.Factor(dpi), Dpi.Factor(dpi));
     }
 
     // Starts out fully transparent.

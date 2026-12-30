@@ -54,12 +54,13 @@ namespace ControllerMagic
             menu.Items.Add(_restartItem);
             menu.Items.Add(_exitItem);
             menu.Opening += (_, _) => ScaleMenuIcons(menu);
-            ScaleMenuIcons(menu);
 
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += OnSettingsClick;
 
             _controllerPoller = WindowsPoller.Create();
+            // Once now, and again each time the menu opens.
+            ScaleMenuIcons(menu);
             _controllerPoller.KeyboardModeChanged += OnKeyboardModeChanged;
             _controllerPoller.PassthroughNoticeRaised += OnPassthroughNotice;
             _controllerPoller.SoundOutputChanged += OnSoundOutputChanged;
@@ -132,7 +133,7 @@ namespace ControllerMagic
                 icon.Dispose();
         }
 
-        private void ShowPauseIcon() => _pauseItem.Image = _menuIcons[_controllerPoller?.Paused == true ? 4 : 3];
+        private void ShowPauseIcon() => _pauseItem.Image = _menuIcons[_controllerPoller.Paused ? 4 : 3];
 
         private const int MenuIconSize = 16;
 

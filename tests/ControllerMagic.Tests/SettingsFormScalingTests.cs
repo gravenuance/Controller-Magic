@@ -89,7 +89,7 @@ public sealed class SettingsFormScalingTests
             }
 
             if (control is Label { AutoSize: false, AutoEllipsis: false, TextAlign: ContentAlignment.MiddleRight } readout
-                &&TextRenderer.MeasureText(readout.Text, readout.Font).Width > readout.Width)
+                && TextRenderer.MeasureText(readout.Text, readout.Font).Width > readout.Width)
             {
                 problems.Add($"{name}: text is wider than {readout.Width}");
             }
