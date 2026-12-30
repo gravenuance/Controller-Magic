@@ -102,6 +102,7 @@ namespace ControllerMagic
         private const string ReconnectHint = "Turn your controller off and on to finish hiding it. With several connected, do this for each.";
 
         // The system changes the window asks for, replaceable so tests never reach UAC, schtasks or the drivers.
+        internal Func<CancellationToken, Task<bool>> IsStartupEnabled { get; set; }
         internal Func<bool, Task<bool>> SetStartupEnabled { get; set; }
         internal Func<CancellationToken, Task<DriverStatus>> DetectDriverStatus { get; set; }
         internal Func<DriverStatus, IProgress<string>?, CancellationToken, Task<InstallResult>> InstallDrivers { get; set; }
@@ -118,6 +119,7 @@ namespace ControllerMagic
         internal SettingsForm(ControllerPoller poller)
         {
             _poller = poller;
+            IsStartupEnabled = StartupHelper.IsEnabledAsync;
             SetStartupEnabled = enabled => StartupHelper.SetEnabledAsync(enabled);
             DetectDriverStatus = _poller.DetectDriverStatusAsync;
             InstallDrivers = DriverInstaller.InstallAsync;
@@ -303,7 +305,7 @@ namespace ControllerMagic
             _layoutY += rowHeight;
         }
 
-        private void RefreshStatus()
+        internal void RefreshStatus()
         {
             if (_statusLabel == null || _statusDot == null) return;
 
@@ -417,10 +419,11 @@ namespace ControllerMagic
             if (page == _shownPage)
                 return;
 
+            // Scrolled back first: a card that gets its handle while the area is scrolled is moved again by the reset.
+            _pageHost.AutoScrollPosition = Point.Empty;
             _pages[page].Visible = true;
             _pages[_shownPage].Visible = false;
             _shownPage = page;
-            _pageHost.AutoScrollPosition = Point.Empty;
 
             AppSettings.Instance.LastSettingsPage = page;
             RequestSave();
@@ -679,10 +682,10 @@ namespace ControllerMagic
         }
 
         // Display only: a query that fails transiently must never switch startup off or save anything.
-        private static async Task ReconcileStartupToggleAsync(
+        private async Task ReconcileStartupToggleAsync(
             ToggleSwitch toggle, Func<bool> userChanged, RecentCheck check, CancellationToken ct)
         {
-            bool actuallyEnabled = await StartupHelper.IsEnabledAsync(ct).ConfigureAwait(true);
+            bool actuallyEnabled = await IsStartupEnabled(ct).ConfigureAwait(true);
 
             if (ct.IsCancellationRequested || toggle.IsDisposed || toggle.Busy || userChanged())
                 return;

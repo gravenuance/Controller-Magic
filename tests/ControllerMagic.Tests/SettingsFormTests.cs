@@ -319,6 +319,97 @@ public sealed class SettingsFormTests
         Assert.Equal(Palette.Muted.ToArgb(), drawn.GetPixel(4, 4).ToArgb());
     }
 
+    // Real window handles, off every screen, with everything that would ask or change the system faked.
+    private static void ShowOffScreen(SettingsForm form, int workHeight)
+    {
+        form.IsStartupEnabled = _ => Task.FromResult(AppSettings.Instance.RunAtStartup);
+        form.SetStartupEnabled = _ => Task.FromResult(false);
+        form.DetectDriverStatus = _ => Task.FromResult(new DriverStatus(HidHideInstalled: true, NetworkAvailable: true));
+        form.InstallDrivers = (_, _, _) => Task.FromResult(new InstallResult(InstallOutcome.InstallFailed));
+        form.RefreshDriverStatus = () => Task.CompletedTask;
+        form.WorkArea = () => new Rectangle(-20000, -20000, 2000, workHeight);
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(-20000, -20000);
+        form.Show();
+    }
+
+    private static CardPanel Card(SettingsForm form, SettingsPage page) =>
+        Descendants<CardPanel>(form).Single(card => card.AccessibleName == SettingsPages.Title(page));
+
+    // Selects the page, and puts the saved one back for the other tests.
+    private static void WithShownLists(int workHeight, Action<SettingsForm, ChipList> test) => WithLists((form, watched, _) =>
+    {
+        var saved = AppSettings.Instance.LastSettingsPage;
+        try
+        {
+            ShowOffScreen(form, workHeight);
+            Assert.Single(Descendants<NavList>(form)).SelectedIndex = (int)SettingsPage.FullScreenApps;
+            test(form, watched);
+        }
+        finally
+        {
+            AppSettings.Instance.LastSettingsPage = saved;
+        }
+    });
+
+    [Fact]
+    public void PageOpenedFromAScrolledOne_StartsAtTheTop() => WithShownLists(500, (form, watched) =>
+    {
+        Fill(watched);
+        PageHost(form).AutoScrollPosition = new Point(0, 100);
+        Assert.NotEqual(Point.Empty, PageHost(form).AutoScrollPosition);
+        Assert.False(Card(form, SettingsPage.Mouse).IsHandleCreated);
+
+        Assert.Single(Descendants<NavList>(form)).SelectedIndex = (int)SettingsPage.Mouse;
+
+        Assert.Equal(16, Card(form, SettingsPage.Mouse).Top);
+    });
+
+    [Fact]
+    public void Window_OpenedAgain_IsFittedToItsLists() => WithLists((form, watched, _) =>
+    {
+        Fill(watched);
+
+        ShowOffScreen(form, 4000);
+
+        Assert.False(PageHost(form).AutoScroll);
+        Assert.Equal(watched.Parent!.Height + 32, PageHost(form).Height);
+    });
+
+    [Fact]
+    public void AddBoxBeingTypedIn_StaysInViewAsTheListGrows() => WithShownLists(500, (form, watched) =>
+    {
+        var addBox = watched.Controls.OfType<TextBox>().Single();
+        Assert.True(addBox.Focus(), "the add box didn't take the focus");
+
+        Fill(watched);
+
+        var host = PageHost(form);
+        var box = host.RectangleToClient(addBox.RectangleToScreen(addBox.ClientRectangle));
+        Assert.InRange(box.Top, 0, host.ClientSize.Height - box.Height);
+    });
+
+    [Fact]
+    public void StatusDot_TurnsToTheConnectedColour_WhenAControllerConnects()
+    {
+        using var poller = WindowsPoller.Create();
+        using var form = new SettingsForm(poller);
+        var dot = Assert.Single(Descendants<Panel>(form), panel => panel.Size == new Size(8, 8));
+        using var drawn = new Bitmap(8, 8);
+        dot.DrawToBitmap(drawn, new Rectangle(0, 0, 8, 8));
+        int repaints = 0;
+        dot.Invalidated += (_, _) => repaints++;
+
+        poller.IsControllerConnected = true;
+        form.RefreshStatus();
+        form.RefreshStatus();
+
+        Assert.Equal(1, repaints);
+        dot.DrawToBitmap(drawn, new Rectangle(0, 0, 8, 8));
+        Assert.Equal(Palette.Good.ToArgb(), drawn.GetPixel(4, 4).ToArgb());
+    }
+
     [Fact]
     public void Window_IsAsTallAsItsTallestPage_SoNoPageNeedsToScroll()
     {
