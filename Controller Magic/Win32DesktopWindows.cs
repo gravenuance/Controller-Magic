@@ -155,6 +155,29 @@ internal sealed class Win32DesktopWindows : IDesktopWindows
     // Reused on the poll thread only; class names are at most 256 characters.
     private readonly char[] _className = new char[257];
 
+    // What a move asks of Windows; a test stands in for them, so that it needs no window.
+    private readonly Func<nint, Rectangle> _workArea;
+    private readonly Func<nint, bool> _isZoomed;
+    private readonly Action<nint, Rectangle, Rectangle> _moveMaximized;
+    private readonly Action<nint, Rectangle, Rectangle> _moveRestored;
+
+    public Win32DesktopWindows()
+        : this(WorkArea, IsZoomed, MoveMaximized, MoveRestored)
+    {
+    }
+
+    internal Win32DesktopWindows(
+        Func<nint, Rectangle> workArea,
+        Func<nint, bool> isZoomed,
+        Action<nint, Rectangle, Rectangle> moveMaximized,
+        Action<nint, Rectangle, Rectangle> moveRestored)
+    {
+        _workArea = workArea;
+        _isZoomed = isZoomed;
+        _moveMaximized = moveMaximized;
+        _moveRestored = moveRestored;
+    }
+
     public nint ForegroundWindow => GetForegroundWindow();
 
     public nint? TaskbarMonitorUnderCursor()
@@ -205,35 +228,45 @@ internal sealed class Win32DesktopWindows : IDesktopWindows
         }
     });
 
-    private void MoveNow(nint window, nint monitor)
+    internal void MoveNow(nint window, nint monitor)
     {
         // A window keeps its size as its app sees it when the screens are scaled differently.
         using var unaware = Dpi.UnawareThread();
-        var from = WorkArea(MonitorOf(window));
-        var to = WorkArea(monitor);
+        var from = _workArea(MonitorOf(window));
+        var to = _workArea(monitor);
 
-        if (IsZoomed(window))
+        if (_isZoomed(window))
         {
-            // SetWindowPlacement alone only changes a maximized window's restore rect, so it's
-            // restored onto the target monitor and maximized again there.
-            var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
-            if (!GetWindowPlacement(window, ref placement))
-                throw new Win32Exception();
-
-            // Restore rects are in workspace coordinates, offset from the screen's by the primary taskbar.
-            var offset = WorkspaceOffset();
-            var normal = placement.rcNormalPosition.ToRectangle();
-            normal.Offset(offset);
-            var moved = TaskbarClickFollower.Relocate(normal, from, to);
-            moved.Offset(-offset.X, -offset.Y);
-            placement.rcNormalPosition = RECT.From(moved);
-            placement.showCmd = SW_SHOWNOACTIVATE;
-            if (!SetWindowPlacement(window, ref placement))
-                throw new Win32Exception();
-            _ = ShowWindow(window, SW_SHOWMAXIMIZED);
+            _moveMaximized(window, from, to);
             return;
         }
 
+        _moveRestored(window, from, to);
+    }
+
+    // SetWindowPlacement alone only changes a maximized window's restore rect, so it's restored onto the target
+    // monitor and maximized again there.
+    private static void MoveMaximized(nint window, Rectangle from, Rectangle to)
+    {
+        var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        if (!GetWindowPlacement(window, ref placement))
+            throw new Win32Exception();
+
+        // Restore rects are in workspace coordinates, offset from the screen's by the primary taskbar.
+        var offset = WorkspaceOffset();
+        var normal = placement.rcNormalPosition.ToRectangle();
+        normal.Offset(offset);
+        var moved = TaskbarClickFollower.Relocate(normal, from, to);
+        moved.Offset(-offset.X, -offset.Y);
+        placement.rcNormalPosition = RECT.From(moved);
+        placement.showCmd = SW_SHOWNOACTIVATE;
+        if (!SetWindowPlacement(window, ref placement))
+            throw new Win32Exception();
+        _ = ShowWindow(window, SW_SHOWMAXIMIZED);
+    }
+
+    private static void MoveRestored(nint window, Rectangle from, Rectangle to)
+    {
         if (!GetWindowRect(window, out var rect))
             throw new Win32Exception();
         var target = TaskbarClickFollower.Relocate(rect.ToRectangle(), from, to);

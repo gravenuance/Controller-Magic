@@ -57,7 +57,8 @@ internal sealed class KeyEchoForm : LayeredForm
         Hide();
     }
 
-    private void ApplyFrame()
+    // The timer's tick.
+    internal void ApplyFrame()
     {
         if (_animation.Current() is not { } frame)
         {

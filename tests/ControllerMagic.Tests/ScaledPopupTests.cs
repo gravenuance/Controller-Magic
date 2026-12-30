@@ -35,8 +35,8 @@ public sealed class ScaledPopupTests
         using var icon = TrayApplicationContext.CreateMenuIcon('\uE713', dpi);
 
         Assert.Equal(new Size(side, side), icon.Size);
-        var drawn = (from y in Enumerable.Range(0, side) from x in Enumerable.Range(0, side) where icon.GetPixel(x, y).A > 0 select new Point(x, y)).ToList();
-        Assert.InRange(drawn.Max(p => p.X) - drawn.Min(p => p.X) + 1, side / 2, side - 1);
-        Assert.InRange(drawn.Max(p => p.Y) - drawn.Min(p => p.Y) + 1, side / 2, side - 1);
+        var drawn = Ink.Bounds(icon);
+        Assert.InRange(drawn.Width, side / 2, side - 1);
+        Assert.InRange(drawn.Height, side / 2, side - 1);
     }
 }

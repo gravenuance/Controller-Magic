@@ -46,6 +46,13 @@ internal sealed class LayeredPicture : IDisposable
     // Starts out fully transparent.
     public Graphics Canvas { get; }
 
+    // A copy of what has been drawn so far.
+    public Bitmap Snapshot()
+    {
+        Canvas.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
+        return new Bitmap(_pixels);
+    }
+
     // Puts the picture on the window, which works before the window is shown too. False with the reason in
     // GetLastPInvokeError when Windows refuses.
     public bool ShowOn(nint window, double opacity)

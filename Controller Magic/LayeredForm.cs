@@ -47,6 +47,9 @@ internal abstract class LayeredForm : SelfSizedForm
         Size = new Size(pixels, pixels);
     }
 
+    // A copy of what is on the canvas, for tests to look at.
+    internal Bitmap Snapshot() => _picture.Snapshot();
+
     // It must never take focus: the app underneath has it.
     protected override bool ShowWithoutActivation => true;
 
