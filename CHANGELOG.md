@@ -21,6 +21,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   you could type it but not see it.
 - Settings: a list of apps that grows onto more rows moves what is below it down instead of covering it.
 - Settings: page names are no longer cut off, and the status dot is round.
+- Windows: text and icons are sharp on a screen scaled above 100%, instead of blurry.
+- Windows: the controller now leaves a full-screen app alone on a screen scaled above 100% too.
 
 ## [1.16.1] - 2026-12-23
 
