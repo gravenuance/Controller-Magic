@@ -1,0 +1,42 @@
+using System.Runtime.InteropServices;
+
+namespace ControllerMagic;
+
+// The app is per-monitor DPI aware: it lays out in 96 DPI pixels and scales them for the screen it is on.
+internal static class Dpi
+{
+    public const int Default = 96;
+
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int MDT_EFFECTIVE_DPI = 0;
+    private const nint DPI_AWARENESS_CONTEXT_UNAWARE = -1;
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromPoint(Point point, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
+
+    public static int Scale(int pixels, int dpi) => (int)Math.Round(pixels * dpi / (double)Default);
+
+    public static int OfMonitorAt(Point point) =>
+        GetDpiForMonitor(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0
+            ? (int)dpi
+            : Default;
+
+    // Until disposed, Windows gives and takes this thread's positions and sizes as for an app that ignores scaling.
+    // Cursor speed and window moves between screens are tuned to those.
+    public static UnawareScope UnawareThread() => new(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE));
+
+    internal readonly ref struct UnawareScope(nint previous)
+    {
+        public void Dispose()
+        {
+            if (previous != 0)
+                _ = SetThreadDpiAwarenessContext(previous);
+        }
+    }
+}

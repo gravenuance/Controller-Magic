@@ -207,6 +207,8 @@ internal sealed class Win32DesktopWindows : IDesktopWindows
 
     private void MoveNow(nint window, nint monitor)
     {
+        // A window keeps its size as its app sees it when the screens are scaled differently.
+        using var unaware = Dpi.UnawareThread();
         var from = WorkArea(MonitorOf(window));
         var to = WorkArea(monitor);
 

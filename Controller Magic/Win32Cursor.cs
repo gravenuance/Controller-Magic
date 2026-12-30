@@ -39,7 +39,34 @@ internal sealed class Win32Cursor : ICursor
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint esFlags);
 
-    public Point Position => GetCursorPos(out var point) ? point : Point.Empty;
+    internal delegate bool ReadPosition(out Point position);
+
+    private readonly ReadPosition _read;
+    private readonly Func<int, int, bool> _place;
+    private readonly Func<int, int> _metric;
+
+    public Win32Cursor()
+        : this(GetCursorPos, SetCursorPos, GetSystemMetrics)
+    {
+    }
+
+    internal Win32Cursor(ReadPosition read, Func<int, int, bool> place, Func<int, int> metric)
+    {
+        _read = read;
+        _place = place;
+        _metric = metric;
+    }
+
+    // Every read and move is in the coordinates of an app that ignores scaling, so a step of the stick crosses the
+    // same distance on a scaled screen as it always has.
+    public Point Position
+    {
+        get
+        {
+            using var unaware = Dpi.UnawareThread();
+            return _read(out var point) ? point : Point.Empty;
+        }
+    }
 
     // Both gates are for the poll thread, which calls these on every cursor move.
     private static readonly TimeSpan ThrottleInterval = TimeSpan.FromSeconds(1);
@@ -54,16 +81,21 @@ internal sealed class Win32Cursor : ICursor
         {
             if (_screenRefresh.TryEnter())
             {
+                using var unaware = Dpi.UnawareThread();
                 _virtualScreen = new(
-                    GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
-                    GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+                    _metric(SM_XVIRTUALSCREEN), _metric(SM_YVIRTUALSCREEN),
+                    _metric(SM_CXVIRTUALSCREEN), _metric(SM_CYVIRTUALSCREEN));
             }
 
             return _virtualScreen;
         }
     }
 
-    public void Place(Point position) => SetCursorPos(position.X, position.Y);
+    public void Place(Point position)
+    {
+        using var unaware = Dpi.UnawareThread();
+        _place(position.X, position.Y);
+    }
 
     private bool _keepAwakeFailureLogged;
 
