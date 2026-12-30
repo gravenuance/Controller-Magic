@@ -53,6 +53,9 @@ namespace ControllerMagic
         private const int VizHeight = 34;
         private const int VizGap = 10;
         private const int ToggleRowGap = 10;
+        private const int ListNameHeight = 20;
+        private const int ListGap = 10;
+        private const int MinListHeight = 32;
 
         // Row height is the preview's, so every slider row is one line of the same height.
         private const int SliderRowStep = VizHeight + 4;
@@ -60,6 +63,10 @@ namespace ControllerMagic
         private sealed record SliderRow(CardPanel Card, int Y, Label Name, Slider Slider, Label Readout, Control? Viz, string WidestReadout);
 
         private readonly List<SliderRow> _sliderRows = [];
+
+        private sealed record ListField(Label Name, ChipList Chips);
+
+        private readonly List<ListField> _listFields = [];
 
         private readonly ControllerPoller _poller;
         private readonly System.Windows.Forms.Timer _statusTimer;
@@ -75,7 +82,6 @@ namespace ControllerMagic
 
         private int _layoutY;
         private int _nextTabIndex;
-        private int _tallestPage;
         private CardPanel? _card;
         private SettingsPage _cardPage;
         private int _cardY;
@@ -87,6 +93,7 @@ namespace ControllerMagic
         internal SettingsPage ShownPage => _shownPage;
 
         private Panel? _statusDot;
+        private Color _statusColor = Palette.Muted;
         private Label? _statusLabel;
         private Label? _reconnectIcon;
         private ToggleSwitch? _hidHideToggle;
@@ -100,6 +107,9 @@ namespace ControllerMagic
         internal Func<DriverStatus, IProgress<string>?, CancellationToken, Task<InstallResult>> InstallDrivers { get; set; }
         internal Func<Task> RefreshDriverStatus { get; set; }
 
+        // The usable part of the window's screen, replaceable so tests can have a short one.
+        internal Func<Rectangle> WorkArea { get; set; }
+
         // Each re-show within this skips spawning schtasks and probing the drivers again.
         private static readonly TimeSpan SystemCheckFreshFor = TimeSpan.FromMinutes(1);
         private readonly RecentCheck _startupCheck = new(TimeProvider.System, SystemCheckFreshFor);
@@ -112,6 +122,8 @@ namespace ControllerMagic
             DetectDriverStatus = _poller.DetectDriverStatusAsync;
             InstallDrivers = DriverInstaller.InstallAsync;
             RefreshDriverStatus = _poller.RefreshDriverStatusAsync;
+            // Until it is shown, the window is headed for the cursor's screen.
+            WorkArea = () => (Visible ? Screen.FromControl(this) : Screen.FromPoint(Cursor.Position)).WorkingArea;
 
             InitializeComponent();
             Icon = Theme.AppIcon;
@@ -265,12 +277,11 @@ namespace ControllerMagic
             {
                 Size = new Size(8, 8),
                 Location = new Point(16, 13),
-                BackColor = Palette.Muted,
             };
             _statusDot.Paint += (_, e) =>
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var b = new SolidBrush(_statusDot.BackColor);
+                using var b = new SolidBrush(_statusColor);
                 e.Graphics.FillEllipse(b, 0, 0, _statusDot.Width, _statusDot.Height);
             };
 
@@ -298,9 +309,12 @@ namespace ControllerMagic
 
             bool connected = _poller.IsControllerConnected;
             Color dotColor = connected ? Palette.Good : Palette.Muted;
-            // Assigning a different colour repaints the dot; the same one must not, as this ticks every 500 ms.
-            if (_statusDot.BackColor != dotColor)
-                _statusDot.BackColor = dotColor;
+            // Repainted only on a change, as this ticks every 500 ms.
+            if (_statusColor != dotColor)
+            {
+                _statusColor = dotColor;
+                _statusDot.Invalidate();
+            }
             _statusLabel.Text = _poller.ControllerStatusText;
             _statusLabel.ForeColor = connected ? Palette.Ink : Palette.Muted;
 
@@ -346,25 +360,41 @@ namespace ControllerMagic
             Controls.Add(_pageHost);
         }
 
+        private int TallestPage => _pages.Values.Max(card => card.Height) + OuterMargin * 2;
+
         // Window height is the tallest page, so none scrolls; a screen too short for that scrolls the page area instead.
-        private void FitBody()
+        internal void FitBody()
         {
             if (_nav == null || _pageHost == null) return;
 
             int chrome = _layoutY + Height - ClientSize.Height;
-            int workArea = Screen.FromPoint(Cursor.Position).WorkingArea.Height;
-            var fit = SettingsWindowFit.Compute(Math.Max(_tallestPage, NavList.ContentHeight(_pageOrder.Length)), chrome, workArea);
+            var area = WorkArea();
+            int height = SettingsWindowFit.BodyHeight(Math.Max(TallestPage, NavList.ContentHeight(_pageOrder.Length)), chrome, area.Height);
 
-            ClientSize = new Size(ClientSize.Width, _layoutY + fit.BodyHeight);
-            _nav.Height = fit.BodyHeight;
-            _pageHost.Height = fit.BodyHeight;
-            if (fit.Scrolls)
+            ClientSize = new Size(ClientSize.Width, _layoutY + height);
+            _nav.Height = height;
+            _pageHost.Height = height;
+            // A window that has grown since it was last shown must not end below the screen.
+            Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+            UpdateScrolling();
+        }
+
+        private void UpdateScrolling()
+        {
+            if (_pageHost == null) return;
+
+            bool scrolls = TallestPage > _pageHost.Height;
+            if (scrolls)
             {
                 // Pages are laid out to the full width, so keep the scrollbar from also adding a horizontal one.
                 _pageHost.HorizontalScroll.Enabled = false;
                 _pageHost.HorizontalScroll.Visible = false;
-                _pageHost.AutoScroll = true;
             }
+            else
+            {
+                _pageHost.AutoScrollPosition = Point.Empty;
+            }
+            _pageHost.AutoScroll = scrolls;
         }
 
         private void ShowInitialPage()
@@ -428,7 +458,6 @@ namespace ControllerMagic
             _card.Height = _cardY + CardPadding - 4;
             _pageHost.Controls.Add(_card);
             _pages.Add(_cardPage, _card);
-            _tallestPage = Math.Max(_tallestPage, _card.Height + OuterMargin * 2);
             _card = null;
         }
 
@@ -845,21 +874,21 @@ namespace ControllerMagic
         private void AddChipField(string label, Func<List<string>> getItems, Action<List<string>> onChanged)
         {
             if (_card == null) throw new InvalidOperationException("AddChipField called outside a card");
+            var card = _card;
 
             var nameLabel = new Label
             {
                 Text = label,
                 AutoSize = true,
-                Location = new Point(CardPadding, _cardY),
+                Left = CardPadding,
                 Font = Theme.UiFontBold,
                 ForeColor = Palette.Ink,
             };
             _card.Controls.Add(nameLabel);
-            _cardY += 20;
 
             var chips = new ChipList
             {
-                Location = new Point(CardPadding, _cardY),
+                Left = CardPadding,
                 MaximumSize = new Size(_card.Width - CardPadding * 2, 0),
                 TabIndex = _nextTabIndex++,
                 AccessibleName = label,
@@ -880,7 +909,33 @@ namespace ControllerMagic
                     chips.SetItems(items);
             });
 
-            _cardY += Math.Max(chips.Height, 32) + 10;
+            var field = new ListField(nameLabel, chips);
+            _listFields.Add(field);
+            _cardY = PlaceListField(field, _cardY);
+            chips.SizeChanged += (_, _) => OnListResized(card, chips);
+        }
+
+        // Returns where the next list's name goes.
+        private static int PlaceListField(ListField field, int y)
+        {
+            field.Name.Top = y;
+            field.Chips.Top = y + ListNameHeight;
+            return field.Chips.Top + Math.Max(field.Chips.Height, MinListHeight) + ListGap;
+        }
+
+        // A list that grows or shrinks moves what is below it, and the page scrolls if it no longer fits.
+        private void OnListResized(CardPanel card, ChipList chips)
+        {
+            var fields = _listFields.Where(field => field.Chips.Parent == card).ToList();
+            int y = fields[0].Name.Top;
+            foreach (var field in fields)
+                y = PlaceListField(field, y);
+            card.Height = y + CardPadding - 4;
+
+            UpdateScrolling();
+            // The box being typed in must not move out of sight.
+            if (chips.Controls.Cast<Control>().FirstOrDefault(control => control.Focused) is { } focused)
+                _pageHost?.ScrollControlIntoView(focused);
         }
 
         // ============ saving ============
@@ -896,6 +951,8 @@ namespace ControllerMagic
                 RefreshStatus();
                 foreach (var refresh in _onShown)
                     refresh();
+                // Lists may have changed height since the window was last fitted.
+                FitBody();
             }
             // Skipped during teardown, which has already disposed the runner.
             else if (!Disposing && !IsDisposed)

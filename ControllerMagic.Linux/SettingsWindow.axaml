@@ -6,7 +6,7 @@
         x:DataType="cm:SettingsViewModel"
         Title="Controller Magic Settings"
         Icon="avares://controller-magic/Assets/controller.ico"
-        Width="660"
+        Width="684"
         CanResize="False"
         WindowDecorations="None"
         WindowStartupLocation="CenterScreen"
@@ -131,8 +131,8 @@
             BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="0,0,0,1">
       <StackPanel Orientation="Horizontal">
         <Panel Width="8" Height="8" Margin="16,1,9,0">
-          <Rectangle Fill="{x:Static cm:Tokens.Muted}" IsVisible="{Binding !IsConnected}" />
-          <Rectangle Fill="{x:Static cm:Tokens.Good}" IsVisible="{Binding IsConnected}" />
+          <Ellipse Fill="{x:Static cm:Tokens.Muted}" IsVisible="{Binding !IsConnected}" />
+          <Ellipse Fill="{x:Static cm:Tokens.Good}" IsVisible="{Binding IsConnected}" />
         </Panel>
         <TextBlock Classes="name" Classes.muted="{Binding !IsConnected}" Text="{Binding Status}" Margin="0,2,0,0">
           <TextBlock.Styles>
@@ -144,7 +144,7 @@
       </StackPanel>
     </Border>
 
-    <Border DockPanel.Dock="Left" Width="168" Background="{x:Static cm:Tokens.Surface}"
+    <Border DockPanel.Dock="Left" Width="192" Background="{x:Static cm:Tokens.Surface}"
             BorderBrush="{x:Static cm:Tokens.Line}" BorderThickness="0,0,1,0">
       <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,8,-1,8" ItemsSource="{Binding Pages}"
                SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"

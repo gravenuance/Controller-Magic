@@ -4,7 +4,7 @@ namespace ControllerMagic
     internal static class Theme
     {
         // Settings window layout, in unscaled pixels.
-        public const int NavWidth = 168;
+        public const int NavWidth = 192;
         public const int NavItemHeight = 36;
         public const int NavPadding = 8;
 

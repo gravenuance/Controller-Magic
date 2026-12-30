@@ -110,8 +110,11 @@ namespace ControllerMagic
                 FocusColor = FocusColor,
             };
             chip.RemoveRequested += RemoveChip;
+            // Laid out once it is in place, so a new height is reported with the add box already moved.
+            SuspendLayout();
             Controls.Add(chip);
             Controls.SetChildIndex(chip, Controls.GetChildIndex(_addBox));
+            ResumeLayout();
         }
 
         private void RemoveChip(Chip chip)

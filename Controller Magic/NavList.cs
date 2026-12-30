@@ -87,6 +87,14 @@ internal sealed class NavList : Control
         new(Scaled(ItemInset), Scaled(Theme.NavPadding) + index * Scaled(Theme.NavItemHeight),
             Width - Scaled(ItemInset) * 2 - 1, Scaled(Theme.NavItemHeight));
 
+    // Where an item's name is drawn; one wider than this ends in an ellipsis.
+    internal Rectangle TextBounds(int index)
+    {
+        var bounds = ItemBounds(index);
+        int iconRight = bounds.Left + Scaled(14) + Scaled(IconWidth);
+        return new(iconRight + Scaled(6), bounds.Top, bounds.Right - iconRight - Scaled(10), bounds.Height);
+    }
+
     private int IndexAt(Point point)
     {
         int top = Scaled(Theme.NavPadding);
@@ -186,7 +194,7 @@ internal sealed class NavList : Control
         Color textColor = selected || hot ? Palette.Ink : Palette.Muted;
         Color iconColor = selected ? Palette.Accent : textColor;
         var iconRect = new Rectangle(bounds.Left + Scaled(14), bounds.Top, Scaled(IconWidth), bounds.Height);
-        var textRect = new Rectangle(iconRect.Right + Scaled(6), bounds.Top, bounds.Right - iconRect.Right - Scaled(10), bounds.Height);
+        var textRect = TextBounds(index);
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         TextRenderer.DrawText(g, _items[index].Glyph, Theme.NavIconFont, iconRect, iconColor, flags | TextFormatFlags.HorizontalCenter);
         TextRenderer.DrawText(g, _items[index].Name, selected ? Theme.UiFontBold : Theme.UiFont, textRect, textColor,

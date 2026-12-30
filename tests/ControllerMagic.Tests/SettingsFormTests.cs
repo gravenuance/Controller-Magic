@@ -157,6 +157,168 @@ public sealed class SettingsFormTests
         }
     }
 
+    // Builds the window, lets the test change its lists, and puts the saved lists back.
+    private static void WithLists(Action<SettingsForm, ChipList, ChipList> test)
+    {
+        var watched = AppSettings.Instance.WatchedProcessNames;
+        var streaming = AppSettings.Instance.StreamingServiceNames;
+        try
+        {
+            using var poller = WindowsPoller.Create();
+            using var form = new SettingsForm(poller);
+            var lists = Descendants<ChipList>(form);
+            test(form, lists[0], lists[1]);
+        }
+        finally
+        {
+            AppSettings.Instance.WatchedProcessNames = watched;
+            AppSettings.Instance.StreamingServiceNames = streaming;
+        }
+    }
+
+    private static void Fill(ChipList list)
+    {
+        for (int i = 0; i < 30; i++)
+            list.AddItem($"some-long-process-name-{i}");
+    }
+
+    private static void AssertNothingOverlaps(ChipList first, ChipList second)
+    {
+        var card = first.Parent!;
+        var secondName = card.Controls.OfType<Label>().Single(label => label.Text == "'S' = Skip Intro on");
+
+        // A name has a 20 px line above its list, and a list 10 px below it.
+        Assert.Equal(first.Bottom + 10, secondName.Top);
+        Assert.Equal(secondName.Top + 20, second.Top);
+        Assert.True(second.Bottom < card.Height, $"last list ends at {second.Bottom}, card at {card.Height}");
+    }
+
+    [Fact]
+    public void FirstList_ThatGrows_PushesWhatIsBelowItDown() => WithLists((_, watched, streaming) =>
+    {
+        int before = watched.Height;
+
+        Fill(watched);
+
+        Assert.True(watched.Height > before + 100, "the list didn't wrap onto more rows");
+        AssertNothingOverlaps(watched, streaming);
+    });
+
+    [Fact]
+    public void LastList_ThatGrows_MakesTheCardTaller() => WithLists((_, watched, streaming) =>
+    {
+        Fill(streaming);
+
+        AssertNothingOverlaps(watched, streaming);
+    });
+
+    [Fact]
+    public void List_ThatShrinksAgain_PullsWhatIsBelowItBackUp() => WithLists((_, watched, streaming) =>
+    {
+        int top = streaming.Top;
+        int height = watched.Parent!.Height;
+        int chips = watched.Controls.OfType<Chip>().Count();
+        Fill(watched);
+
+        foreach (var chip in watched.Controls.OfType<Chip>().Skip(chips).ToList())
+            chip.RequestRemove();
+
+        Assert.Equal(top, streaming.Top);
+        Assert.Equal(height, watched.Parent!.Height);
+    });
+
+    private static Panel PageHost(SettingsForm form) =>
+        Descendants<Panel>(form).Single(panel => panel.AccessibleName == "Settings page");
+
+    [Fact]
+    public void List_ThatOutgrowsTheWindow_MakesThePageScroll() => WithLists((form, watched, _) =>
+    {
+        Assert.False(PageHost(form).AutoScroll);
+
+        Fill(watched);
+
+        Assert.True(PageHost(form).AutoScroll);
+    });
+
+    // The page scrolls to the add box when the list changes height, so the box must be in its new place by then.
+    [Fact]
+    public void List_ThatWraps_HasItsAddBoxInPlaceWhenItReportsItsHeight() => WithLists((_, watched, _) =>
+    {
+        var addBox = watched.Controls.OfType<TextBox>().Single();
+        var reported = new List<Point>();
+        watched.SizeChanged += (_, _) => reported.Add(addBox.Location);
+
+        for (int i = 0; i < 30; i++)
+        {
+            reported.Clear();
+            watched.AddItem($"some-long-process-name-{i}");
+            if (reported.Count > 0)
+                Assert.Equal(addBox.Location, reported[^1]);
+        }
+    });
+
+    // As on every opening; the next one is as tall as its tallest page again.
+    [Fact]
+    public void Window_FittedAgain_GrowsWithItsLists() => WithLists((form, watched, _) =>
+    {
+        form.WorkArea = () => new Rectangle(0, 0, 1920, 4000);
+        form.Top = 3900;
+        Fill(watched);
+
+        form.FitBody();
+
+        Assert.False(PageHost(form).AutoScroll);
+        Assert.Equal(watched.Parent!.Height + 32, PageHost(form).Height);
+        Assert.Equal(PageHost(form).Bottom, form.ClientSize.Height);
+        Assert.Equal(4000, form.Bottom);
+    });
+
+    // 200% scaling on a 1080p screen leaves a window that isn't DPI aware about this much room.
+    [Fact]
+    public void Window_OnAShortScreen_StaysOnItAndScrolls() => WithLists((form, watched, _) =>
+    {
+        form.WorkArea = () => new Rectangle(0, 0, 960, 500);
+        Fill(watched);
+
+        form.FitBody();
+
+        Assert.True(PageHost(form).AutoScroll);
+        Assert.Equal(500, form.Height);
+        Assert.Equal(0, form.Top);
+    });
+
+    // A selected page's name is bold, the widest it gets.
+    [Fact]
+    public void Navigation_HasRoomForEveryPageName()
+    {
+        using var poller = WindowsPoller.Create();
+        using var form = new SettingsForm(poller);
+        var nav = Assert.Single(Descendants<NavList>(form));
+        var pages = Enum.GetValues<SettingsPage>();
+
+        var cut = pages
+            .Select((page, index) => (page, Needed: TextRenderer.MeasureText(SettingsPages.Title(page), Theme.UiFontBold).Width, Room: nav.TextBounds(index).Width))
+            .Where(name => name.Needed > name.Room)
+            .ToList();
+
+        Assert.Empty(cut);
+    }
+
+    [Fact]
+    public void StatusDot_IsRound()
+    {
+        using var poller = WindowsPoller.Create();
+        using var form = new SettingsForm(poller);
+        var dot = Assert.Single(Descendants<Panel>(form), panel => panel.Size == new Size(8, 8));
+        using var drawn = new Bitmap(8, 8);
+
+        dot.DrawToBitmap(drawn, new Rectangle(0, 0, 8, 8));
+
+        // The corner is the row's background, the middle the colour for "no controller".
+        Assert.Equal(Palette.Surface.ToArgb(), drawn.GetPixel(0, 0).ToArgb());
+        Assert.Equal(Palette.Muted.ToArgb(), drawn.GetPixel(4, 4).ToArgb());
+    }
+
     [Fact]
     public void Window_IsAsTallAsItsTallestPage_SoNoPageNeedsToScroll()
     {

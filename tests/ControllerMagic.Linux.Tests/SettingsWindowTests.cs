@@ -8,6 +8,8 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xunit;
+using Ellipse = Avalonia.Controls.Shapes.Ellipse;
+using Shape = Avalonia.Controls.Shapes.Shape;
 
 namespace ControllerMagic.Tests;
 
@@ -110,6 +112,44 @@ public sealed class SettingsWindowTests : IDisposable
 
         Assert.Equal(360, height);
     });
+
+    // A selected page's name is bold, the widest it gets.
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(2.0)]
+    public Task Navigation_HasRoomForEveryPageName(double scaling) => WithWindow((window, model) =>
+    {
+        window.SetRenderScaling(scaling);
+        var cut = new List<string>();
+        foreach (var page in model.Pages)
+        {
+            Show(window, model, page.Page);
+            var name = window.Nav.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == page.Title);
+            if (name.TextLayout.TextLines.Any(line => line.HasCollapsed))
+                cut.Add(page.Title);
+        }
+
+        Assert.Empty(cut);
+    });
+
+    [Fact]
+    public Task StatusDot_IsRound()
+    {
+        ControllerPoller? poller = null;
+        return WithWindow((window, model) =>
+        {
+            Ellipse Dot() => Assert.IsType<Ellipse>(
+                Assert.Single(window.StatusRow.GetVisualDescendants().OfType<Shape>(), shape => shape.IsEffectivelyVisible));
+
+            Assert.Equal(new Size(8, 8), Dot().Bounds.Size);
+            Assert.Same(Tokens.Muted, Dot().Fill);
+
+            poller!.IsControllerConnected = true;
+            model.RefreshStatus();
+            window.UpdateLayout();
+            Assert.Same(Tokens.Good, Dot().Fill);
+        }, created => poller = created);
+    }
 
     [Fact]
     public Task ArrowKeys_MoveThroughThePagesFromTheStart_AndThePageIsRemembered() => WithWindow((window, model) =>
