@@ -339,4 +339,89 @@ public class ControllerPollerTests
         Assert.Equal(PadButtons.None, second);
         Assert.Equal(PadButtons.B, pressedAgain);
     }
+
+    [Fact]
+    public void ProcessTouchpad_TwoFingers_EmitsWheelEventsWithoutMovingCursor()
+    {
+        var input = new FakeDesktopInput();
+        using var poller = TestPoller.Create(input: input);
+
+        poller.ProcessTouchpad(new PadState
+        {
+            IsConnected = true,
+            TouchActive = true, TouchX = 0.3f, TouchY = 0.6f,
+            Touch2Active = true, Touch2X = 0.5f, Touch2Y = 0.6f,
+        });
+        poller.ProcessTouchpad(new PadState
+        {
+            IsConnected = true,
+            TouchActive = true, TouchX = 0.4f, TouchY = 0.4f,
+            Touch2Active = true, Touch2X = 0.6f, Touch2Y = 0.4f,
+        });
+
+        Assert.Empty(input.CursorSteps);
+        var events = input.Batches.SelectMany(b => b).ToArray();
+        Assert.Contains(events, e => e.Action == InputAction.ScrollVertical && e.Delta > 0);
+        Assert.Contains(events, e => e.Action == InputAction.ScrollHorizontal && e.Delta > 0);
+    }
+
+    [Fact]
+    public void ProcessTouchpad_PadLostMidScroll_ReleasesHeldClickAndDoesNotJumpOnReturn()
+    {
+        var input = new FakeDesktopInput();
+        using var poller = TestPoller.Create(input: input);
+
+        var scrollingPressed = new PadState
+        {
+            IsConnected = true,
+            Buttons = PadButtons.TouchpadClick,
+            TouchActive = true, TouchX = 0.3f, TouchY = 0.5f,
+            Touch2Active = true, Touch2X = 0.5f, Touch2Y = 0.5f,
+        };
+        poller.ProcessTouchpad(scrollingPressed);
+        poller.ProcessButtons(scrollingPressed);
+
+        // Pad drops out mid-scroll while pressed: left button must be released.
+        poller.HandlePadLost();
+        Assert.Contains(input.Batches.SelectMany(b => b), e => e.Action == InputAction.LeftUp);
+        input.Batches.Clear();
+        input.CursorSteps.Clear();
+
+        // Pad comes back with fingers at a different spot: anchors without jumping.
+        poller.ProcessTouchpad(new PadState
+        {
+            IsConnected = true,
+            TouchActive = true, TouchX = 0.1f, TouchY = 0.9f,
+            Touch2Active = true, Touch2X = 0.2f, Touch2Y = 0.9f,
+        });
+
+        Assert.Empty(input.Batches);
+        Assert.Empty(input.CursorSteps);
+    }
+
+    [Fact]
+    public void ProcessTouchpad_OtherInputBlocksSecondFingerUntilLift()
+    {
+        var input = new FakeDesktopInput();
+        using var poller = TestPoller.Create(input: input);
+
+        // Second finger down while a button is held: gated out.
+        poller.ProcessTouchpad(new PadState
+        {
+            IsConnected = true,
+            Buttons = PadButtons.A,
+            TouchActive = true, TouchX = 0.3f, TouchY = 0.5f,
+            Touch2Active = true, Touch2X = 0.5f, Touch2Y = 0.5f,
+        });
+        // Button released, fingers still down and moving: stays blocked until all fingers lift.
+        poller.ProcessTouchpad(new PadState
+        {
+            IsConnected = true,
+            TouchActive = true, TouchX = 0.3f, TouchY = 0.2f,
+            Touch2Active = true, Touch2X = 0.5f, Touch2Y = 0.2f,
+        });
+
+        Assert.Empty(input.Batches);
+        Assert.Empty(input.CursorSteps);
+    }
 }
