@@ -57,4 +57,16 @@ public class SdlPadTests
     [InlineData(SDL_PowerState.SDL_POWERSTATE_ERROR)]
     public void ToBatteryLevel_UnknownOrError_IsUnknown(SDL_PowerState state) =>
         Assert.Equal(BatteryLevel.Unknown, SdlPad.ToBatteryLevel(state, 50));
+
+    [Fact]
+    public void HasSameInput_SecondFingerChange_IsDetected()
+    {
+        var resting = new PadState { IsConnected = true, TouchActive = true, TouchX = 0.2f, TouchY = 0.5f };
+        var secondDown = resting with { Touch2Active = true, Touch2X = 0.6f, Touch2Y = 0.5f };
+        var secondMoved = secondDown with { Touch2Y = 0.4f };
+
+        Assert.True(SdlPad.HasSameInput(secondDown, secondDown));
+        Assert.False(SdlPad.HasSameInput(resting, secondDown));
+        Assert.False(SdlPad.HasSameInput(secondDown, secondMoved));
+    }
 }

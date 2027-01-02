@@ -90,12 +90,13 @@ internal sealed unsafe class SdlPad : IDisposable
         State = stale ? new PadState { IsConnected = true } : read;
     }
 
-    private static bool HasSameInput(PadState a, PadState b) =>
+    internal static bool HasSameInput(PadState a, PadState b) =>
         a.Buttons == b.Buttons
         && a.LeftThumbX == b.LeftThumbX && a.LeftThumbY == b.LeftThumbY
         && a.RightThumbX == b.RightThumbX && a.RightThumbY == b.RightThumbY
         && a.LeftTrigger == b.LeftTrigger && a.RightTrigger == b.RightTrigger
-        && a.TouchActive == b.TouchActive && a.TouchX == b.TouchX && a.TouchY == b.TouchY;
+        && a.TouchActive == b.TouchActive && a.TouchX == b.TouchX && a.TouchY == b.TouchY
+        && a.Touch2Active == b.Touch2Active && a.Touch2X == b.Touch2X && a.Touch2Y == b.Touch2Y;
 
     // A pad at the edge of range can drop out many times a minute, so only the first is logged in full.
     private void TrackReportsStopped(bool stopped)
@@ -252,7 +253,19 @@ internal sealed unsafe class SdlPad : IDisposable
         byte leftTrigger = TriggerToByte(SDL_GetGamepadAxis(gamepad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
         byte rightTrigger = TriggerToByte(SDL_GetGamepadAxis(gamepad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
 
-        bool touchActive = TryReadFirstFinger(gamepad, out float touchX, out float touchY);
+        bool touchActive = false;
+        float touchX = 0, touchY = 0;
+        bool touch2Active = false;
+        float touch2X = 0, touch2Y = 0;
+
+        if (SDL_GetNumGamepadTouchpads(gamepad) > 0)
+        {
+            int fingers = SDL_GetNumGamepadTouchpadFingers(gamepad, 0);
+            if (fingers > 0)
+                touchActive = TryReadFinger(gamepad, 0, out touchX, out touchY);
+            if (fingers > 1)
+                touch2Active = TryReadFinger(gamepad, 1, out touch2X, out touch2Y);
+        }
 
         return new PadState
         {
@@ -266,23 +279,27 @@ internal sealed unsafe class SdlPad : IDisposable
             Buttons = buttons,
             TouchActive = touchActive,
             TouchX = touchX,
-            TouchY = touchY
+            TouchY = touchY,
+            Touch2Active = touch2Active,
+            Touch2X = touch2X,
+            Touch2Y = touch2Y
         };
     }
 
-    private static bool TryReadFirstFinger(SDL_Gamepad* gamepad, out float x, out float y)
+    private static bool TryReadFinger(SDL_Gamepad* gamepad, int finger, out float x, out float y)
     {
-        x = 0;
-        y = 0;
-        if (SDL_GetNumGamepadTouchpads(gamepad) == 0)
-            return false;
-
         SDLBool down;
         float fingerX, fingerY;
-        bool ok = SDL_GetGamepadTouchpadFinger(gamepad, 0, 0, &down, &fingerX, &fingerY, null);
-        x = fingerX;
-        y = fingerY;
-        return ok && down;
+        if (SDL_GetGamepadTouchpadFinger(gamepad, 0, finger, &down, &fingerX, &fingerY, null) && down)
+        {
+            x = fingerX;
+            y = fingerY;
+            return true;
+        }
+
+        x = 0;
+        y = 0;
+        return false;
     }
 
     private static bool IsDown(SDL_Gamepad* gamepad, SDL_GamepadButton button) =>

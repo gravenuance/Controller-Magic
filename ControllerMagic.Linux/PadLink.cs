@@ -12,7 +12,7 @@ namespace ControllerMagic;
 internal static class PadLink
 {
     public const string SocketPath = "/run/controller-magic/pad.sock";
-    public const byte Version = 1;
+    public const byte Version = 2;
 
     // The state and the list of controllers, whose names and paths are the only text.
     public const int MaxReplySize = 128 * 1024;
