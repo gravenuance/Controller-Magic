@@ -88,6 +88,7 @@ namespace ControllerMagic
         private readonly SettingsPage[] _pageOrder = Enum.GetValues<SettingsPage>();
 
         private int _dpi = Dpi.Default;
+        private bool _wasMinimized;
 
         // Gives each control its font, size and position at the window's DPI; run in the order added.
         private readonly List<Action> _placements = [];
@@ -405,16 +406,28 @@ namespace ControllerMagic
 
         private int TallestPage => _pages.Values.Max(card => card.Height) + Px(OuterMargin) * 2;
 
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            bool minimized = WindowState == FormWindowState.Minimized;
+            bool restored = _wasMinimized && !minimized;
+            _wasMinimized = minimized;
+            if (restored)
+                ScaleTo(_dpi);
+        }
+
         // Window height is the tallest page, so none scrolls; a screen too short for that scrolls the page area instead.
         internal void FitBody()
         {
-            if (_nav == null || _pageHost == null) return;
+            if (_nav == null || _pageHost == null || WindowState == FormWindowState.Minimized) return;
 
-            int chrome = HeaderHeight + Height - ClientSize.Height;
+            // Derived from the window style rather than Height - ClientSize.Height, which goes negative
+            // whenever Windows caps the outer height (e.g. SM_CYMAXTRACK) below the requested client height.
+            int chrome = HeaderHeight + SizeFromClientSize(Size.Empty).Height;
             var area = WorkArea();
             int height = SettingsWindowFit.BodyHeight(Math.Max(TallestPage, NavList.ContentHeight(_pageOrder.Length, _dpi)), chrome, area.Height);
 
-            ClientSize = new Size(ClientSize.Width, HeaderHeight + height);
+            ClientSize = new Size(Px(WindowWidth), HeaderHeight + height);
             _nav.Height = height;
             _pageHost.Height = height;
             // A window that has grown since it was last shown must not end below the screen.

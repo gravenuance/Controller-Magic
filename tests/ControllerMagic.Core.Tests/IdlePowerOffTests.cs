@@ -100,6 +100,7 @@ public sealed class IdlePowerOffTests
     [Theory]
     [InlineData("button")]
     [InlineData("touch")]
+    [InlineData("second touch")]
     [InlineData("left trigger")]
     [InlineData("right trigger")]
     [InlineData("left stick")]
@@ -110,6 +111,7 @@ public sealed class IdlePowerOffTests
         {
             "button" => Resting with { Buttons = PadButtons.Start },
             "touch" => Resting with { TouchActive = true },
+            "second touch" => Resting with { Touch2Active = true },
             "left trigger" => Resting with { LeftTrigger = 31 },
             "right trigger" => Resting with { RightTrigger = 200 },
             "left stick" => Resting with { LeftThumbX = 4000 },
@@ -126,12 +128,17 @@ public sealed class IdlePowerOffTests
 
     [Theory]
     [InlineData("touch")]
+    [InlineData("second touch")]
     [InlineData("touchpad press")]
     public void IsActiveBesidesTouchpad_TouchpadUseAlone_DoesNotCount(string what)
     {
-        var pad = what == "touch"
-            ? Resting with { TouchActive = true }
-            : Resting with { TouchActive = true, Buttons = PadButtons.TouchpadClick };
+        var pad = what switch
+        {
+            "touch" => Resting with { TouchActive = true },
+            "second touch" => Resting with { Touch2Active = true },
+            "touchpad press" => Resting with { TouchActive = true, Buttons = PadButtons.TouchpadClick },
+            _ => throw new ArgumentOutOfRangeException(nameof(what)),
+        };
 
         Assert.False(IdlePowerOff.IsActiveBesidesTouchpad(pad, Thresholds));
     }

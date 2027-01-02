@@ -81,7 +81,7 @@ public sealed class PadHidingTests : IDisposable
     {
         var service = StartService();
         _pads.Show(
-            new PadState { IsConnected = true, LeftThumbX = -32768, RightThumbY = 1234, LeftTrigger = 200, Buttons = PadButtons.A | PadButtons.DPadUp, TouchActive = true, TouchX = 0.25f, TouchY = 0.75f },
+            new PadState { IsConnected = true, LeftThumbX = -32768, RightThumbY = 1234, LeftTrigger = 200, Buttons = PadButtons.A | PadButtons.DPadUp, TouchActive = true, TouchX = 0.25f, TouchY = 0.75f, Touch2Active = true, Touch2X = 0.6f, Touch2Y = 0.4f },
             active: ProController, DualSense, ProController);
         _pads.BluetoothAddress = 0x001122334455;
         _pads.Battery = BatteryLevel.Low;
@@ -96,6 +96,7 @@ public sealed class PadHidingTests : IDisposable
             Assert.Equal((-32768, 1234, 200), (state.LeftThumbX, state.RightThumbY, state.LeftTrigger));
             Assert.Equal(PadButtons.A | PadButtons.DPadUp, state.Buttons);
             Assert.Equal((true, 0.25f, 0.75f), (state.TouchActive, state.TouchX, state.TouchY));
+            Assert.Equal((true, 0.6f, 0.4f), (state.Touch2Active, state.Touch2X, state.Touch2Y));
             Assert.Equal([DualSense, ProController], remote.Connections);
             Assert.Equal(ProController, remote.ActiveConnection);
             Assert.Equal(0x001122334455UL, remote.BluetoothAddress);

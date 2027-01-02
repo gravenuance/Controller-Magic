@@ -49,7 +49,7 @@ internal sealed class IdlePowerOff(TimeProvider clock, IControllerPowerOff power
     }
 
     internal static bool IsActive(PadState pad, IdleThresholds thresholds) =>
-        pad.TouchActive
+        pad.AnyTouchActive
         || (pad.Buttons & PadButtons.TouchpadClick) != 0
         || IsActiveBesidesTouchpad(pad, thresholds);
 

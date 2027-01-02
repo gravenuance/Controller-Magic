@@ -5,6 +5,7 @@ using Xunit;
 namespace ControllerMagic.Tests;
 
 // The window is sent what Windows sends when it moves to a screen with another scale.
+[Collection("AppSettings")]
 public sealed class SettingsFormScalingTests
 {
     private const int WM_DPICHANGED = 0x02E0;
@@ -129,5 +130,54 @@ public sealed class SettingsFormScalingTests
 
         Assert.InRange(form.Height, 1, 500);
         Assert.True(Assert.Single(Descendants(form).OfType<NavList>().Select(nav => nav.Parent!.Controls.OfType<Panel>().Last())).AutoScroll);
+    }
+
+    // Reproduces B204: when a tall list makes the 200% window taller than Windows' max track height,
+    // Height is clamped below ClientSize.Height, so returning to 100% passed a negative chromeHeight.
+    [Fact]
+    public void ScalingDown_AfterTallWindowExceededOsMaxHeight_DoesNotThrow()
+    {
+        var saved = AppSettings.Instance.WatchedProcessNames;
+        try
+        {
+            using var poller = WindowsPoller.Create();
+            using var form = Create(poller);
+            var watched = Descendants(form).OfType<ChipList>().First();
+            for (int i = 0; i < 30; i++)
+                watched.AddItem($"some-long-process-name-{i}");
+            form.FitBody();
+
+            MoveToAScreenAt(form, 192);
+            MoveToAScreenAt(form, 96);
+
+            var nav = Assert.Single(Descendants(form).OfType<NavList>());
+            Assert.Equal(nav.Bottom, form.ClientSize.Height);
+        }
+        finally
+        {
+            AppSettings.Instance.WatchedProcessNames = saved;
+        }
+    }
+
+    [Fact]
+    public void DpiChange_WhileMinimized_ScalesAndFitsAfterRestore()
+    {
+        using var poller = WindowsPoller.Create();
+        using var form = Create(poller);
+        form.Opacity = 0;
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(-20000, -20000);
+        form.IsStartupEnabled = _ => Task.FromResult(AppSettings.Instance.RunAtStartup);
+        form.DetectDriverStatus = _ => Task.FromResult(new DriverStatus(HidHideInstalled: true, NetworkAvailable: true));
+        form.Show();
+        form.WindowState = FormWindowState.Minimized;
+
+        MoveToAScreenAt(form, 144);
+        form.WindowState = FormWindowState.Normal;
+
+        var nav = Assert.Single(Descendants(form).OfType<NavList>());
+        Assert.Equal(Dpi.Scale(684, 144), form.ClientSize.Width);
+        Assert.Equal(nav.Bottom, form.ClientSize.Height);
     }
 }

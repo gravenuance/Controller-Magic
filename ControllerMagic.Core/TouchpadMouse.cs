@@ -7,12 +7,22 @@ internal enum TouchClick
     Right,
 }
 
-internal readonly record struct TouchpadMouseOutput(int Dx, int Dy, TouchClick Click, bool HoldLeft);
+internal readonly record struct TouchpadMouseOutput(
+    int Dx, int Dy, TouchClick Click, bool HoldLeft, int ScrollX = 0, int ScrollY = 0);
 
-// Laptop-style touchpad: sliding moves the cursor, a tap left-clicks (two make a double-click),
-// holding still right-clicks, and pressing the pad down holds the left button so a slide drags.
+// Laptop-style touchpad: one finger moves the cursor, taps to left-click (two make a double-click),
+// holds still to right-click, and presses the pad down to hold the left button for dragging. A second
+// finger switches immediately to two-axis scrolling; pointing resumes only after all fingers lift.
 internal sealed class TouchpadMouse
 {
+    private enum TouchMode
+    {
+        Idle,
+        Pointing,
+        Scrolling,
+        WaitingForAllUp,
+    }
+
     internal static readonly TimeSpan TapMaxDuration = TimeSpan.FromMilliseconds(250);
     internal static readonly TimeSpan LongPressDuration = TimeSpan.FromMilliseconds(500);
 
@@ -23,7 +33,8 @@ internal sealed class TouchpadMouse
     internal const float PadAspect = 1080f / 1920f;
 
     private readonly TimeProvider _clock;
-    private bool _touching;
+    private TouchMode _mode;
+    private int _pointingSlot;
     private float _lastX;
     private float _lastY;
     private float _travel;
@@ -32,6 +43,8 @@ internal sealed class TouchpadMouse
     private bool _longPressFired;
     private double _dxRemainder;
     private double _dyRemainder;
+    private double _scrollXRemainder;
+    private double _scrollYRemainder;
 
     public TouchpadMouse(TimeProvider clock)
     {
@@ -39,46 +52,124 @@ internal sealed class TouchpadMouse
         _clock = clock;
     }
 
-    // x and y are 0..1 from the pad's top-left corner.
-    public TouchpadMouseOutput Update(bool touchActive, float x, float y, bool padPressed, float pixelsPerPadWidth)
+    // Finger positions are 0..1 from the pad's top-left corner.
+    public TouchpadMouseOutput Update(
+        TouchFinger first, TouchFinger second, bool padPressed, float pixelsPerPadWidth)
     {
-        if (!touchActive)
-            return new TouchpadMouseOutput(0, 0, EndTouch(), padPressed);
-
-        if (!_touching)
+        if (!first.Active && !second.Active)
         {
-            BeginTouch(x, y);
-            _pressedDuringTouch = padPressed;
+            var click = _mode == TouchMode.Pointing ? EndPointing() : TouchClick.None;
+            Reset();
+            return new TouchpadMouseOutput(0, 0, click, padPressed);
+        }
+
+        if (first.Active && second.Active)
+            return UpdateTwoFingers(first, second, padPressed, pixelsPerPadWidth);
+
+        int slot = first.Active ? 0 : 1;
+        var finger = first.Active ? first : second;
+        return UpdateOneFinger(slot, finger.X, finger.Y, padPressed, pixelsPerPadWidth);
+    }
+
+    // Forgets the current touch, e.g. on pad disconnect, gate block, or switching to the on-screen keyboard.
+    public void Reset()
+    {
+        _mode = TouchMode.Idle;
+        _dxRemainder = 0;
+        _dyRemainder = 0;
+        _scrollXRemainder = 0;
+        _scrollYRemainder = 0;
+    }
+
+    private TouchpadMouseOutput UpdateOneFinger(
+        int slot, float x, float y, bool padPressed, float pixelsPerPadWidth)
+    {
+        switch (_mode)
+        {
+            case TouchMode.Idle:
+                BeginPointing(slot, x, y, padPressed);
+                return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed);
+
+            case TouchMode.Pointing:
+                _pressedDuringTouch |= padPressed;
+                if (slot != _pointingSlot)
+                {
+                    // Active finger slot swapped in a single tick: re-anchor without a jump or tap.
+                    _pointingSlot = slot;
+                    _lastX = x;
+                    _lastY = y;
+                    _dxRemainder = 0;
+                    _dyRemainder = 0;
+                    _pressedDuringTouch = true;
+                    return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed);
+                }
+
+                float stepX = x - _lastX;
+                float stepY = (y - _lastY) * PadAspect;
+                _lastX = x;
+                _lastY = y;
+                _travel += MathF.Sqrt(stepX * stepX + stepY * stepY);
+
+                int dx = Accumulate(stepX, pixelsPerPadWidth, ref _dxRemainder);
+                int dy = Accumulate(stepY, pixelsPerPadWidth, ref _dyRemainder);
+                return new TouchpadMouseOutput(dx, dy, CheckLongPress(), padPressed);
+
+            case TouchMode.Scrolling:
+                _mode = TouchMode.WaitingForAllUp;
+                _scrollXRemainder = 0;
+                _scrollYRemainder = 0;
+                return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed);
+
+            case TouchMode.WaitingForAllUp:
+            default:
+                return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed);
+        }
+    }
+
+    private TouchpadMouseOutput UpdateTwoFingers(
+        TouchFinger first, TouchFinger second, bool padPressed, float pixelsPerPadWidth)
+    {
+        float midX = (first.X + second.X) * 0.5f;
+        float midY = (first.Y + second.Y) * 0.5f;
+
+        if (_mode != TouchMode.Scrolling)
+        {
+            BeginScrolling(midX, midY);
             return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed);
         }
 
-        _pressedDuringTouch |= padPressed;
-        float stepX = x - _lastX;
-        float stepY = (y - _lastY) * PadAspect;
-        _lastX = x;
-        _lastY = y;
-        _travel += MathF.Sqrt(stepX * stepX + stepY * stepY);
+        float stepX = midX - _lastX;
+        float stepY = (midY - _lastY) * PadAspect;
+        _lastX = midX;
+        _lastY = midY;
 
-        var (dx, dy) = ToPixels(stepX, stepY, pixelsPerPadWidth);
-        return new TouchpadMouseOutput(dx, dy, CheckLongPress(), padPressed);
+        // Matches right-stick scroll direction: up is positive Y (scroll up), right is positive X (scroll right).
+        int scrollX = Accumulate(stepX, pixelsPerPadWidth, ref _scrollXRemainder);
+        int scrollY = Accumulate(-stepY, pixelsPerPadWidth, ref _scrollYRemainder);
+        return new TouchpadMouseOutput(0, 0, TouchClick.None, padPressed, scrollX, scrollY);
     }
 
-    // Forgets the current touch, e.g. when the touchpad switches to driving the on-screen keyboard.
-    public void Reset()
+    private void BeginPointing(int slot, float x, float y, bool padPressed)
     {
-        _touching = false;
-        _dxRemainder = 0;
-        _dyRemainder = 0;
-    }
-
-    private void BeginTouch(float x, float y)
-    {
-        _touching = true;
+        _mode = TouchMode.Pointing;
+        _pointingSlot = slot;
         _lastX = x;
         _lastY = y;
         _travel = 0;
         _touchStartedAt = _clock.GetTimestamp();
+        _pressedDuringTouch = padPressed;
         _longPressFired = false;
+    }
+
+    private void BeginScrolling(float midX, float midY)
+    {
+        _mode = TouchMode.Scrolling;
+        _lastX = midX;
+        _lastY = midY;
+        _dxRemainder = 0;
+        _dyRemainder = 0;
+        _scrollXRemainder = 0;
+        _scrollYRemainder = 0;
     }
 
     private bool IsStillGesture => !_pressedDuringTouch && !_longPressFired && _travel <= TapSlop;
@@ -92,25 +183,18 @@ internal sealed class TouchpadMouse
         return TouchClick.Right;
     }
 
-    private TouchClick EndTouch()
+    private TouchClick EndPointing()
     {
-        if (!_touching)
-            return TouchClick.None;
-
         bool isTap = IsStillGesture && _clock.GetElapsedTime(_touchStartedAt) <= TapMaxDuration;
-        Reset();
         return isTap ? TouchClick.Left : TouchClick.None;
     }
 
-    // Sub-pixel remainders carry over so a slow slide still moves smoothly instead of truncating to zero.
-    private (int Dx, int Dy) ToPixels(float stepX, float stepY, float pixelsPerPadWidth)
+    // Sub-unit remainders carry over so slow slides and slow scrolls still move smoothly instead of truncating to zero.
+    private static int Accumulate(float step, float scale, ref double remainder)
     {
-        double exactX = stepX * (double)pixelsPerPadWidth + _dxRemainder;
-        double exactY = stepY * (double)pixelsPerPadWidth + _dyRemainder;
-        int dx = (int)exactX;
-        int dy = (int)exactY;
-        _dxRemainder = exactX - dx;
-        _dyRemainder = exactY - dy;
-        return (dx, dy);
+        double exact = step * (double)scale + remainder;
+        int whole = (int)exact;
+        remainder = exact - whole;
+        return whole;
     }
 }

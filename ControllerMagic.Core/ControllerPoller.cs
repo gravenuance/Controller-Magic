@@ -488,10 +488,10 @@
         private readonly TouchpadMouse _touchpadMouse = new(TimeProvider.System);
         private bool _touchpadHoldsLeft;
 
-        private void ProcessTouchpad(PadState pad)
+        internal void ProcessTouchpad(PadState pad)
         {
             bool otherInput = IdlePowerOff.IsActiveBesidesTouchpad(pad, new IdleThresholds(StickDeadZone, ScrollDeadZone));
-            if (!_touchpadGate.Allows(pad.TouchActive, otherInput))
+            if (!_touchpadGate.Allows(pad.AnyTouchActive, otherInput))
             {
                 // Forgotten, not ended: ending a blocked touch could read it as a tap.
                 _touchpadMouse.Reset();
@@ -500,11 +500,17 @@
             }
 
             var touch = _touchpadMouse.Update(
-                pad.TouchActive, pad.TouchX, pad.TouchY, (pad.Buttons & PadButtons.TouchpadClick) != 0, TouchpadSpeed);
+                pad.FirstFinger, pad.SecondFinger, (pad.Buttons & PadButtons.TouchpadClick) != 0, TouchpadSpeed);
             _touchpadHoldsLeft = touch.HoldLeft;
 
             if (touch.Dx != 0 || touch.Dy != 0)
                 _input.MoveMouse(touch.Dx, touch.Dy);
+
+            if (touch.ScrollY != 0)
+                _input.MouseWheelVertical(touch.ScrollY);
+
+            if (touch.ScrollX != 0)
+                _input.MouseWheelHorizontal(touch.ScrollX);
 
             switch (touch.Click)
             {

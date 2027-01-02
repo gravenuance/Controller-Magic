@@ -9,6 +9,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 ## [Unreleased]
 
 ### Added
+- Two-finger scrolling on the touchpad (DualSense, DualShock 4): slide two fingers up/down or
+  left/right to scroll. Placing a second finger switches immediately from moving the cursor to
+  scrolling without clicking or jumping, and pointing resumes once all fingers lift.
 - A version for Ubuntu 26.04 and 26.10, as a `.deb` package. It looks and works like the Windows version; the README
   has how to install it and what differs.
 
@@ -21,6 +24,8 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
   you could type it but not see it.
 - Settings: a list of apps that grows onto more rows moves what is below it down instead of covering it.
 - Settings: page names are no longer cut off, and the status dot is round.
+- Windows: the Settings window no longer shows an error when it is fitted again while minimized, and has the right
+  size once you restore it.
 - Windows: text and icons are sharp on a screen scaled above 100%, instead of blurry.
 - Windows: the controller now leaves a full-screen app alone on a screen scaled above 100% too.
 - Windows: a maximized window no longer counts as full screen where no taskbar takes room (a hidden

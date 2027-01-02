@@ -4,6 +4,7 @@ using Xunit;
 
 namespace ControllerMagic.Tests;
 
+[Collection("AppSettings")]
 public sealed class SettingsFormTests
 {
     private static List<T> Descendants<T>(Control root) where T : Control
@@ -328,6 +329,7 @@ public sealed class SettingsFormTests
         form.InstallDrivers = (_, _, _) => Task.FromResult(new InstallResult(InstallOutcome.InstallFailed));
         form.RefreshDriverStatus = () => Task.CompletedTask;
         form.WorkArea = () => new Rectangle(-20000, -20000, 2000, workHeight);
+        form.Opacity = 0;
         form.ShowInTaskbar = false;
         form.StartPosition = FormStartPosition.Manual;
         form.Location = new Point(-20000, -20000);
@@ -423,4 +425,56 @@ public sealed class SettingsFormTests
         Assert.True(host.Height >= tallestCard);
         Assert.Equal(host.Bottom, form.ClientSize.Height);
     }
+
+    [Fact]
+    public void FitBody_WhenWindowHeightIsClampedByOs_DoesNotThrowOnNextFit() => WithLists((form, watched, streaming) =>
+    {
+        _ = streaming;
+        form.WorkArea = () => new Rectangle(0, 0, 3840, 4000);
+        // Create the real HWND off-screen without showing it, then exceed OS max track height (SM_CYMAXTRACK).
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(-20000, -20000);
+        nint handle = form.Handle;
+        Assert.NotEqual(0, handle);
+        for (int i = 0; i < 80; i++)
+            watched.AddItem($"some-very-long-process-name-{i}");
+
+        form.FitBody();
+        form.FitBody();
+
+        Assert.True(PageHost(form).Height > 0);
+    });
+
+    [Fact]
+    public void FitBody_WhileMinimized_DoesNotThrowAndHasRightHeightAfterRestore() => WithLists((form, watched, _) =>
+    {
+        ShowOffScreen(form, 4000);
+        Fill(watched);
+        form.WindowState = FormWindowState.Minimized;
+
+        form.FitBody();
+        form.FitBody();
+        form.WindowState = FormWindowState.Normal;
+
+        Assert.False(PageHost(form).AutoScroll);
+        Assert.Equal(watched.Parent!.Height + 32, PageHost(form).Height);
+        Assert.Equal(PageHost(form).Bottom, form.ClientSize.Height);
+    });
+
+    [Fact]
+    public void MinimizeHideAndShowAgain_DoesNotThrowAndHasRightHeightAfterRestore() => WithLists((form, watched, _) =>
+    {
+        ShowOffScreen(form, 4000);
+        form.WindowState = FormWindowState.Minimized;
+        form.Hide();
+        Fill(watched);
+
+        form.Show();
+        form.WindowState = FormWindowState.Normal;
+
+        Assert.False(PageHost(form).AutoScroll);
+        Assert.Equal(watched.Parent!.Height + 32, PageHost(form).Height);
+        Assert.Equal(PageHost(form).Bottom, form.ClientSize.Height);
+    });
 }
