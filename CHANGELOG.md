@@ -9,6 +9,9 @@ Tags before `1.3` predate this file, so their contents aren't reconstructed here
 ## [Unreleased]
 
 ### Added
+- Two-finger scrolling on the touchpad (DualSense, DualShock 4): slide two fingers up/down or
+  left/right to scroll. Placing a second finger switches immediately from moving the cursor to
+  scrolling without clicking or jumping, and pointing resumes once all fingers lift.
 - A version for Ubuntu 26.04 and 26.10, as a `.deb` package. It looks and works like the Windows version; the README
   has how to install it and what differs.
 

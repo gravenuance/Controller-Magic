@@ -14,9 +14,9 @@ Windows and on Ubuntu 26.04 and 26.10.
   horizontal).
 - **Touchpad mouse** — on a DualSense or DualShock 4 the touchpad works like a laptop's: slide to
   move the cursor, tap to click (tap twice to double-click), hold a finger still to right-click,
-  and press the pad down to hold the left button for dragging. While you use a stick, a button
-  or a trigger, and for a moment after, the touchpad is ignored, so a resting thumb can't move
-  the cursor.
+  press the pad down to hold the left button for dragging, and slide two fingers to scroll up/down
+  and left/right. While you use a stick, a button or a trigger, and for a moment after, the
+  touchpad is ignored, so a resting thumb can't move the cursor or scroll.
 - **On-screen keyboard** — click the left stick to bring up a radial daisywheel keyboard, driven
   entirely by the controller: left stick picks a direction, the shoulder buttons and triggers
   cycle through letters and layers, A commits. On a DualSense or DualShock 4 the touchpad drives
